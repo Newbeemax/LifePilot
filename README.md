@@ -1,8 +1,8 @@
 # LifePilot
 
-LifePilot is a local-first desktop project for planning tasks and following through on them. This engineering preview contains the desktop shell, backend infrastructure and shared interface contracts. Task management and AI assistance are still under development.
+LifePilot is a local-first desktop project for planning tasks and following through on them. This engineering preview contains desktop sign-in, a local workspace and shared interface contracts. Task management and AI assistance are still under development.
 
-LifePilot 是一款本地优先的桌面执行助手，目标是帮助用户安排任务并持续执行。当前工程预览包含桌面外壳、后端基础设施和跨服务契约。任务管理与 AI 辅助功能仍在开发中。
+LifePilot 是一款本地优先的桌面执行助手，目标是帮助用户安排任务并持续执行。当前工程预览包含桌面登录、本地工作空间和跨服务契约。任务管理与 AI 辅助功能仍在开发中。
 
 ## Components / 工程结构
 
@@ -28,7 +28,7 @@ Run the commands from the project root in PowerShell 7 on Windows. The web previ
 | `./Start-Backend.ps1 -WithAI` | Include the optional AI service / 同时启动可选 AI 服务 |
 | `docker compose --profile ai stop` | Stop services and retain the data volume / 停止服务并保留数据卷 |
 
-The desktop preview runs independently. It does not collect application activity. The optional service does not expose a model inference endpoint. The database launcher creates credentials under `.local/` on first use. Keep that directory private and preserve the credentials for the existing data volume.
+Start the backend before signing in through the desktop app. On first setup, choose a local password for the admin account in PowerShell. The browser preview cannot sign in. It does not collect application activity. The optional service does not expose a model inference endpoint. The database launcher creates credentials under `.local/` on first use. Keep that directory private and preserve the credentials for the existing data volume.
 
 桌面预览可独立运行，当前不采集应用活动。可选服务尚未开放模型推理接口。首次启动数据库时，脚本会在 `.local/` 下生成凭据。请妥善保存与当前数据卷配套的凭据，避免将该目录对外共享。
 

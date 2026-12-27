@@ -35,6 +35,16 @@ public class ApiExceptionHandler {
                         .toList());
     }
 
+    @ExceptionHandler(app.lifepilot.application.login.LoginUseCase.InvalidCredentials.class)
+    ProblemDetail invalidCredentials() {
+        return problem(401, List.of());
+    }
+
+    @ExceptionHandler(app.lifepilot.application.workspace.WorkspaceUseCase.AccessDenied.class)
+    ProblemDetail wrongOwner() {
+        return problem(403, List.of());
+    }
+
     @ExceptionHandler(DuplicateKeyException.class)
     ProblemDetail conflict() {
         return problem(409, List.of());

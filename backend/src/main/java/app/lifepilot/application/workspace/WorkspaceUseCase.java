@@ -25,7 +25,7 @@ public class WorkspaceUseCase {
     public Workspace open(VerifiedAccount account, ZoneId initialZone) {
         var existing = repository.lockOwned(account);
         if (existing.isPresent()) return existing.get();
-        if (account.verification() != VerifiedAccount.Verification.ONLINE) throw new AccessDenied();
+        if (account.verification() == VerifiedAccount.Verification.OFFLINE) throw new AccessDenied();
 
         var initial = new Workspace(initialZone, true, true);
         if (repository.insertProfile(account, initial)) {

@@ -69,6 +69,7 @@ function Set-DatabaseIdentity([string]$Name,[string]$File) {
 try {
     if (!$IsWindows -or $PSVersionTable.PSVersion.Major -lt 7) {throw 'PowerShell 7 on Windows is required.'}
     & ./Start-MySQL.ps1
+    & ./Initialize-Login.ps1
     $tokenFile = Join-Path $PSScriptRoot '.local/desktop-token.dpapi'
     $verifier = Join-Path $PSScriptRoot '.local/desktop-verifier.txt'
     if ($RotateToken -or !(Test-Path $tokenFile)) {

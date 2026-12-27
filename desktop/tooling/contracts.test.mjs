@@ -17,10 +17,19 @@ const problem = ajv.compile(java.components.schemas.ProblemDetail);
 
 it("keeps desktop permissions and the Java HTTP surface explicit", () => {
   expect(wire.version).toBe(1);
-  expect(wire.ipc.commands).toEqual([]);
+  expect(wire.ipc.commands).toEqual(["login"]);
   expect(java.info.version).toBe("v" + wire.version);
   expect(java.servers.map((server) => server.url)).toEqual([wire.java.origin]);
-  expect(java.paths).toEqual({});
+  expect(Object.keys(java.paths)).toEqual(["/api/v1/sessions"]);
+  expect(Object.keys(java.paths["/api/v1/sessions"])).toEqual(["post"]);
+  expect(Object.keys(java.components.schemas.LoginRequest.properties).sort()).toEqual([
+    "password",
+    "username",
+  ]);
+  expect(Object.keys(java.components.schemas.LoginResponse.properties).sort()).toEqual([
+    "username",
+    "zone",
+  ]);
   expect(java.security).toEqual([{ desktop: [] }]);
   expect(java.components.securitySchemes.desktop).toEqual({
     type: "http",

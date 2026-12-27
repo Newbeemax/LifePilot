@@ -2,7 +2,7 @@
   "version": 1,
   "ipc": {
     "window": "main",
-    "commands": [],
+    "commands": ["login"],
     "rejection": "HOST_COMMAND_UNAVAILABLE"
   },
   "java": {

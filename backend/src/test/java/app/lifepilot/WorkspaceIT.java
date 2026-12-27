@@ -2,16 +2,20 @@ package app.lifepilot;
 
 import static app.lifepilot.domain.workspace.VerifiedAccount.Verification.*;
 import static org.assertj.core.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import app.lifepilot.application.workspace.WorkspaceUseCase;
 import app.lifepilot.domain.workspace.VerifiedAccount;
 import app.lifepilot.domain.workspace.Workspace;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.HexFormat;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -27,18 +31,22 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
 
 @Testcontainers
 @SpringBootTest
+@AutoConfigureMockMvc
 @ActiveProfiles("test")
 @ExtendWith(OutputCaptureExtension.class)
 class WorkspaceIT {
@@ -61,11 +69,18 @@ class WorkspaceIT {
         }
     }
 
+    static final String DEVICE = UUID.randomUUID().toString();
+    static final String PASSWORD = UUID.randomUUID().toString();
+
     @DynamicPropertySource
-    static void settings(DynamicPropertyRegistry props) {
-        props.add(
-                "lifepilot.token-sha256",
-                () -> UUID.randomUUID().toString().replace("-", "").repeat(2));
+    static void settings(DynamicPropertyRegistry props) throws Exception {
+        var digest =
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(DEVICE.getBytes()));
+        var encoder = new Pbkdf2PasswordEncoder(
+                "", 16, 600000, Pbkdf2PasswordEncoder.SecretKeyFactoryAlgorithm.PBKDF2WithHmacSHA256);
+        String config = "fixture|Australia/Melbourne|" + encoder.encode(PASSWORD);
+        props.add("lifepilot.local-login", () -> config);
+        props.add("lifepilot.token-sha256", () -> digest);
         props.add("spring.datasource.url", mysql::getJdbcUrl);
         props.add("spring.datasource.username", mysql::getUsername);
         props.add("spring.datasource.password", mysql::getPassword);
@@ -214,6 +229,50 @@ class WorkspaceIT {
                 .isZero();
         assertThat(jdbc.queryForObject("SELECT enabled FROM consent WHERE scope='foreground'", Boolean.class))
                 .isTrue();
+    }
+
+    @Autowired
+    MockMvc http;
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder login(
+            String name, String password) {
+        return post("/api/v1/sessions")
+                .header("Authorization", "Bearer " + DEVICE)
+                .contentType("application/json")
+                .content("{\"username\":\"" + name + "\",\"password\":\"" + password + "\"}");
+    }
+
+    @Test
+    void loginRequiresBothCredentialsAndKeepsPrivateDetailsOutOfResponses(CapturedOutput logs) throws Exception {
+        http.perform(post("/api/v1/sessions")).andExpect(status().isUnauthorized());
+        http.perform(login("fixture", "wrong"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        http.perform(login("other", PASSWORD)).andExpect(status().isUnauthorized());
+        http.perform(login("fixture", " ")).andExpect(status().isUnprocessableEntity());
+        http.perform(login("fixture", PASSWORD)
+                        .content("{\"username\":\"fixture\",\"password\":\"test\",\"subject\":\"other\"}"))
+                .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM local_profile", Integer.class))
+                .isZero();
+        var result = http.perform(login("fixture", PASSWORD))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("fixture"))
+                .andExpect(jsonPath("$.zone").value("Australia/Melbourne"))
+                .andExpect(jsonPath("$.account").doesNotExist())
+                .andReturn();
+        var session = result.getRequest().getSession(false);
+        assertThat(session).isNotNull();
+        assertThat(session.getAttribute("verifiedAccount")).isEqualTo(new VerifiedAccount("local:fixture", LOCAL));
+        assertThat(result.getResponse().getContentAsString()).doesNotContain(DEVICE, PASSWORD, session.getId());
+        assertThat(logs.getAll()).doesNotContain(DEVICE, PASSWORD);
+    }
+
+    @Test
+    void loginCannotTakeOverExistingProfile() throws Exception {
+        workspaces.open(OWNER, UTC);
+        http.perform(login("fixture", PASSWORD)).andExpect(status().isForbidden());
+        assertThat(workspaces.open(RETURNING, MELBOURNE).zone()).isEqualTo(UTC);
     }
 
     private boolean attemptOpen(VerifiedAccount account) {

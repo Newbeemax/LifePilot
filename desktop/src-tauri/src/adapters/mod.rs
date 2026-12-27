@@ -1,3 +1,3 @@
 //! Desktop-only platform and transport adapters.
-mod backend;
+pub(crate) mod backend;
 mod platform;

@@ -16,7 +16,7 @@ fn build_host<R: Runtime>(
         return Err("HOST_CONFIGURATION_REJECTED");
     }
     builder
-        .invoke_handler(commands::reject)
+        .invoke_handler(commands::handle)
         .build(context)
         .map_err(|_| "HOST_STARTUP_FAILED")
 }

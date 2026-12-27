@@ -166,7 +166,7 @@ mod tests {
         let directives: Vec<_> = csp.split(';').map(str::trim).collect();
         for rule in [
             "default-src 'self'",
-            "connect-src 'self'",
+            "connect-src 'self' ipc: http://ipc.localhost",
             "frame-src 'none'",
             "object-src 'none'",
             "base-uri 'none'",
@@ -182,9 +182,14 @@ mod tests {
             "https:",
             "*",
         ] {
-            assert!(!csp.contains(token), "unexpected CSP source {token}");
+            assert!(
+                !csp.replace("http://ipc.localhost", "").contains(token),
+                "unexpected CSP source {token}"
+            );
         }
-        assert!(dev_csp.contains("connect-src 'self' ws://127.0.0.1:1420;"));
+        assert!(
+            dev_csp.contains("connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:1420;")
+        );
         Ok(())
     }
 }

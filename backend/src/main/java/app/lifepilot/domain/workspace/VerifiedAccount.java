@@ -10,6 +10,7 @@ import java.util.Objects;
 public record VerifiedAccount(String subject, Verification verification) {
     public enum Verification {
         ONLINE,
+        LOCAL,
         OFFLINE
     }
 
