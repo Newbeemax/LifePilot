@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="app.lifepilot.adapters.mysql.workspace.WorkspaceMapper">
+    <resultMap id="profile" type="app.lifepilot.adapters.mysql.workspace.WorkspaceRow">
+        <constructor>
+            <arg column="zone_name" javaType="string"/>
+            <arg column="sensing_paused" javaType="_boolean"/>
+            <arg column="initiative" javaType="string"/>
+        </constructor>
+    </resultMap>
+
+    <select id="lockOwned" resultMap="profile" useCache="false">
+        SELECT zone_name, sensing_paused, preferences ->> '$.initiative' AS initiative
+        FROM local_profile
+        WHERE id = 1 AND subject_id = #{subject}
+        FOR UPDATE
+    </select>
+
+    <insert id="insertProfile">
+        INSERT INTO local_profile (id, subject_id, zone_name, preferences, sensing_paused)
+        VALUES (1, #{subject}, #{zone}, JSON_OBJECT('initiative', 'L1'), TRUE)
+    </insert>
+
+    <!-- Only executed when binding an unowned V001 schema. Never inspect row contents. -->
+    <select id="hasExistingData" resultType="boolean" useCache="false">
+        SELECT EXISTS (SELECT 1 FROM consent)
+            OR EXISTS (SELECT 1 FROM excluded_app)
+            OR EXISTS (SELECT 1 FROM goal)
+            OR EXISTS (SELECT 1 FROM recurrence_rule)
+            OR EXISTS (SELECT 1 FROM skipped_day)
+            OR EXISTS (SELECT 1 FROM task)
+            OR EXISTS (SELECT 1 FROM task_dependency)
+            OR EXISTS (SELECT 1 FROM daily_plan)
+            OR EXISTS (SELECT 1 FROM plan_item)
+            OR EXISTS (SELECT 1 FROM task_session)
+            OR EXISTS (SELECT 1 FROM outcome)
+            OR EXISTS (SELECT 1 FROM intervention)
+            OR EXISTS (SELECT 1 FROM feedback)
+            OR EXISTS (SELECT 1 FROM task_app)
+            OR EXISTS (SELECT 1 FROM activity_event)
+            OR EXISTS (SELECT 1 FROM daily_activity)
+    </select>
+
+    <update id="claimDay">
+        UPDATE local_profile SET last_prompt_day = #{day}
+        WHERE id = 1 AND subject_id = #{subject}
+          AND (last_prompt_day IS NULL OR last_prompt_day &lt; #{day})
+    </update>
+</mapper>
