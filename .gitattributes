@@ -1,0 +1,26 @@
+* text=auto
+*.md text eol=lf
+*.docx binary
+*.java text eol=lf
+*.xml text eol=lf
+*.sql text eol=lf
+*.properties text eol=lf
+*.yml text eol=lf
+desktop/src/** text=auto eol=lf
+desktop/tooling/** text=auto eol=lf
+desktop/*.mjs text eol=lf
+desktop/*.ts text eol=lf
+desktop/*.json text eol=lf
+desktop/*.html text eol=lf
+*.rs text eol=lf
+desktop/src-tauri/Cargo.toml text eol=lf
+desktop/src-tauri/Cargo.lock text eol=lf
+desktop/src-tauri/tauri.conf.json text eol=lf
+ai-service/** text=auto eol=lf
+contracts/** text=auto eol=lf
+backend/openapi.json text eol=lf
+Test-Contracts.ps1 text eol=lf
+*.yaml text eol=lf
+Test-AI.ps1 text eol=lf
+.githooks/* text eol=lf
+tools/*.py text eol=lf

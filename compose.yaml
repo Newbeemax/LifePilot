@@ -1,0 +1,84 @@
+name: lifepilot
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: lifepilot-mysql
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:13306:3306"
+    environment:
+      MYSQL_DATABASE: lifepilot
+      MYSQL_USER: admin
+      MYSQL_PASSWORD_FILE: /run/secrets/app_password
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/root_password
+    secrets:
+      - app_password
+      - root_password
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$(cat /run/secrets/app_password) mysql -h 127.0.0.1 -u admin -D lifepilot -Nse 'SELECT 1'"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 30s
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18080:8080"
+    secrets:
+      - source: runtime_password
+        target: spring.datasource.password
+      - source: desktop_verifier
+        target: lifepilot.token-sha256
+    environment:
+      SPRING_PROFILES_ACTIVE: ${LIFEPILOT_PROFILE:-default}
+    networks: [default, inference]
+  migration:
+    profiles: [tools]
+    build:
+      context: ./backend
+      target: migration
+    secrets: [migration_password]
+    volumes:
+      - ./db:/migrations:ro
+    environment:
+      FLYWAY_URL: jdbc:mysql://mysql:3306/lifepilot?connectionTimeZone=UTC
+      FLYWAY_USER: lp_migrator
+      FLYWAY_LOCATIONS: filesystem:/migrations
+      FLYWAY_BASELINE_VERSION: "1"
+      FLYWAY_BASELINE_ON_MIGRATE: "false"
+      FLYWAY_CLEAN_DISABLED: "true"
+      FLYWAY_VALIDATE_MIGRATION_NAMING: "true"
+    entrypoint: ["/bin/sh", "-ec", 'export FLYWAY_PASSWORD="$$(cat /run/secrets/migration_password)"; exec /flyway/flyway "$$@"', "migration"]
+  ai:
+    profiles: [ai]
+    build: ./ai-service
+    networks: [inference]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  inference:
+    internal: true
+
+volumes:
+  mysql_data:
+    name: lifepilot_mysql_data
+secrets:
+  app_password:
+    file: ./.local/mysql-app.txt
+  root_password:
+    file: ./.local/mysql-root.txt
+
+  runtime_password:
+    file: ./.local/mysql-runtime.txt
+  migration_password:
+    file: ./.local/mysql-migration.txt
+  desktop_verifier:
+    file: ./.local/desktop-verifier.txt

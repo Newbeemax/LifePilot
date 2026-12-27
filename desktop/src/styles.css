@@ -1,0 +1,17 @@
+@import "tailwindcss" source(none);
+@source "./";
+@source "../index.html";
+
+@theme {
+  --color-canvas: #f5f8f7;
+  --color-ink: #153b44;
+  --color-muted: #45726e;
+  --color-brand: #096d68;
+  --color-accent: #95e5cb;
+}
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  background: var(--color-canvas);
+}

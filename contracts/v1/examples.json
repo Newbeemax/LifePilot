@@ -1,0 +1,44 @@
+{
+  "request": {
+    "version": 1,
+    "requestId": "b5fc8037-1d59-43b9-801e-e9d9fbae2c87",
+    "args": {}
+  },
+  "success": {
+    "version": 1,
+    "requestId": "b5fc8037-1d59-43b9-801e-e9d9fbae2c87",
+    "ok": true,
+    "data": {}
+  },
+  "failure": {
+    "version": 1,
+    "requestId": "b5fc8037-1d59-43b9-801e-e9d9fbae2c87",
+    "ok": false,
+    "error": {
+      "code": "INVALID_INPUT",
+      "traceId": "14e755e0-b699-4e43-a413-8a772c70407a"
+    }
+  },
+  "javaProblem": {
+    "type": "urn:lifepilot:error:INVALID_INPUT",
+    "title": "Unprocessable Content",
+    "status": 422,
+    "detail": "Request failed. Refer to the error code and trace ID.",
+    "instance": "urn:uuid:14e755e0-b699-4e43-a413-8a772c70407a",
+    "traceId": "14e755e0-b699-4e43-a413-8a772c70407a",
+    "code": "INVALID_INPUT",
+    "violations": [
+      {
+        "field": "value",
+        "code": "NotBlank"
+      }
+    ]
+  },
+  "scalars": {
+    "id": "9223372036854775807",
+    "instant": "2026-12-25T02:00:00.006Z",
+    "date": "2026-12-25",
+    "zone": "Australia/Melbourne",
+    "key": "cc2bddb3-426a-41d5-8f47-4adfb1da1e14"
+  }
+}

@@ -1,0 +1,6 @@
+**
+!requirements.txt
+!requirements-dev.txt
+!pyproject.toml
+!app/**/*.py
+!tests/**/*.py

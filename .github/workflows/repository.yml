@@ -1,0 +1,42 @@
+name: Repository checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  repository:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test repository rules with both Git object formats
+        shell: bash
+        run: |
+          for format in sha1 sha256; do
+            GIT_DEFAULT_HASH="$format" python -m unittest discover -s tools -p test_git_checks.py
+          done
+      - name: Verify repository, change range and release version
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TOPIC: ${{ github.head_ref || github.ref_name }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          args=()
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            args+=(--tag="$TOPIC" --history)
+          else
+            args+=(--branch="$TOPIC")
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            args+=(--title="$TITLE")
+          fi
+          if [[ -n "$BASE" && ! "$BASE" =~ ^0+$ ]]; then
+            args+=(--base="$BASE")
+          fi
+          python tools/check_repo.py "${args[@]}"

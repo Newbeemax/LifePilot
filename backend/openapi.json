@@ -1,0 +1,86 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "LifePilot local API",
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "description": "Generated server url",
+      "url": "http://127.0.0.1:18080"
+    }
+  ],
+  "security": [
+    {
+      "desktop": []
+    }
+  ],
+  "paths": {},
+  "components": {
+    "schemas": {
+      "ProblemDetail": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string",
+            "format": "uri"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "violations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "field"
+              ]
+            }
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "instance",
+          "status",
+          "title",
+          "traceId",
+          "type"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "desktop": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  }
+}

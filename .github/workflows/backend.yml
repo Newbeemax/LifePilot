@@ -1,0 +1,21 @@
+name: Java backend
+on:
+  push:
+    paths: ['contracts/**', 'Test-Backend.ps1', 'backend/**', 'db/**', '.github/workflows/backend.yml']
+  pull_request:
+    paths: ['contracts/**', 'Test-Backend.ps1', 'backend/**', 'db/**', '.github/workflows/backend.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+          cache: maven
+      - run: mvn -B -ntp verify
+        working-directory: backend
