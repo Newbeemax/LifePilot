@@ -2,6 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { LocaleContext } from "../../shared/language";
 import { TaskWorkspace, type Task, type TaskApi } from "./TaskWorkspace";
 
 const task: Task = {
@@ -22,7 +23,11 @@ function setup(list = vi.fn<TaskApi["list"]>().mockResolvedValue(page)) {
   };
   const expired = vi.fn();
   render(
-    <TaskWorkspace api={api} zone="Australia/Melbourne" onSessionExpired={expired} />,
+    <LocaleContext.Provider
+      value={{ locale: "zh-CN", toggle: vi.fn(), busy: false, failed: false }}
+    >
+      <TaskWorkspace api={api} zone="Australia/Melbourne" onSessionExpired={expired} />
+    </LocaleContext.Provider>,
   );
   return { api, expired };
 }

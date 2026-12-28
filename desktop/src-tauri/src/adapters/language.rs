@@ -31,8 +31,8 @@ impl Language {
             next
         } else {
             match fs::read_to_string(path) {
-                Ok(value) => Self::parse(value.trim()).unwrap_or(Self::Chinese),
-                Err(err) if err.kind() == ErrorKind::NotFound => Self::Chinese,
+                Ok(value) => Self::parse(value.trim()).unwrap_or(Self::English),
+                Err(err) if err.kind() == ErrorKind::NotFound => Self::English,
                 Err(_) => return Err("UNAVAILABLE"),
             }
         };
@@ -47,7 +47,10 @@ mod tests {
     fn keeps_the_locale_across_sessions() -> Result<(), Box<dyn std::error::Error>> {
         let dir = std::env::temp_dir().join(format!("lp-lang-{}", std::process::id()));
         assert!(Language::parse("other").is_none());
-        Language::preference(&dir, Some(Language::English))?;
+        assert_eq!(Language::preference(&dir, None)?["value"], "en-AU");
+        Language::preference(&dir, Some(Language::Chinese))?;
+        assert_eq!(Language::preference(&dir, None)?["value"], "zh-CN");
+        fs::write(dir.join("language.txt"), "unknown")?;
         assert_eq!(Language::preference(&dir, None)?["value"], "en-AU");
         fs::remove_file(dir.join("language.txt"))?;
         fs::remove_dir(dir)?;

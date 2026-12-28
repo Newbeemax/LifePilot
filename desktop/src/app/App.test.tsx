@@ -45,31 +45,35 @@ it("opens the workspace after a successful login", async () => {
     .spyOn(bridge, "login")
     .mockResolvedValueOnce({ username: "tester", zone: "UTC" });
   render(<App version="1" />);
-  fireEvent.change(screen.getByLabelText("用户名"), { target: { value: " tester " } });
-  fireEvent.change(screen.getByLabelText("密码"), { target: { value: " private " } });
-  fireEvent.click(screen.getByRole("button", { name: "登录" }));
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: " tester " } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: " private " } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByText(/tester/)).toBeVisible();
   expect(list).toHaveBeenCalled();
   expect(submit).toHaveBeenCalledWith({ username: "tester", password: " private " });
-  expect(screen.queryByLabelText("密码")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
 });
 it("shows a generic error and permits another attempt", async () => {
   vi.spyOn(bridge, "login").mockRejectedValueOnce(new Error("UNAUTHENTICATED"));
   render(<App version="1" />);
-  fireEvent.change(screen.getByLabelText("用户名"), { target: { value: "tester" } });
-  fireEvent.change(screen.getByLabelText("密码"), { target: { value: "incorrect" } });
-  fireEvent.click(screen.getByRole("button", { name: "登录" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("用户名或密码不正确");
-  expect(screen.getByRole("button", { name: "登录" })).toBeEnabled();
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "tester" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "incorrect" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Incorrect username or password",
+  );
+  expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
 });
 
 it("returns to sign-in when the workspace session has expired", async () => {
   vi.spyOn(bridge, "login").mockResolvedValue({ username: "tester", zone: "UTC" });
   vi.spyOn(tasks, "list").mockRejectedValue(new Error("UNAUTHENTICATED"));
   render(<App version="1" />);
-  fireEvent.change(screen.getByLabelText("用户名"), { target: { value: "tester" } });
-  fireEvent.change(screen.getByLabelText("密码"), { target: { value: "private" } });
-  fireEvent.click(screen.getByRole("button", { name: "登录" }));
-  expect(await screen.findByText("登录已失效，请重新登录。")).toBeVisible();
-  expect(screen.getByLabelText("密码")).toHaveValue("");
+  fireEvent.change(screen.getByLabelText("Username"), { target: { value: "tester" } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: "private" } });
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(
+    await screen.findByText("Your session has expired. Please sign in again."),
+  ).toBeVisible();
+  expect(screen.getByLabelText("Password")).toHaveValue("");
 });

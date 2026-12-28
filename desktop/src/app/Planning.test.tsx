@@ -45,7 +45,7 @@ function setup() {
   return { store, confirm };
 }
 async function enter() {
-  fireEvent.change(screen.getByLabelText("用户名"), { target: { value: "demo" } });
+  fireEvent.change(await screen.findByLabelText("用户名"), { target: { value: "demo" } });
   fireEvent.change(screen.getByLabelText("密码"), { target: { value: "fixture" } });
   click("登录");
   await screen.findByText("阅读");
@@ -54,6 +54,7 @@ async function enter() {
 }
 it("switches language before login, persists the choice and translates validation", async () => {
   const { store } = setup();
+  await screen.findByLabelText("用户名");
   click("English");
   await screen.findByText("Welcome back");
   expect(store).toHaveBeenCalledWith("language", { value: "en-AU" });

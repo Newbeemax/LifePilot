@@ -1,11 +1,12 @@
 import { createContext, useContext } from "react";
 export type Locale = "zh-CN" | "en-AU";
+export const DEFAULT_LOCALE: Locale = "en-AU";
 export const LocaleContext = createContext<{
   locale: Locale;
   toggle: () => void;
   busy: boolean;
   failed: boolean;
-}>({ locale: "zh-CN", toggle: () => {}, busy: false, failed: false });
+}>({ locale: DEFAULT_LOCALE, toggle: () => {}, busy: false, failed: false });
 
 // Only static interface copy is translated. Task titles and notes always stay as entered.
 const english: Record<string, string> = {

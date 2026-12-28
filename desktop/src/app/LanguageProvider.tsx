@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { LocaleContext, type Locale } from "../shared/language";
+import { DEFAULT_LOCALE, LocaleContext, type Locale } from "../shared/language";
 import { request } from "../platform/ipc";
 
 /** Language survives a restart. Preference failures do not prevent offline use. */
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocale] = useState<Locale>("zh-CN");
+  const [locale, setLocale] = useState<Locale>(DEFAULT_LOCALE);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [chosen, setChosen] = useState(false);
@@ -13,8 +13,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     let current = true;
     void request("language", {})
       .then((data) => {
-        if (current && (data as { value?: unknown })?.value === "en-AU")
-          setLocale("en-AU");
+        const value = (data as { value?: unknown })?.value;
+        if (current && (value === "zh-CN" || value === "en-AU")) setLocale(value);
       })
       .catch(() => {});
     return () => {
