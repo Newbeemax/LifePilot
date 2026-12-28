@@ -1,3 +1,4 @@
+use super::runtime::{HostRuntime, LocalApi};
 mod plan;
 mod session;
 use session::SessionCookie;
@@ -11,6 +12,7 @@ use tauri::async_runtime::{Mutex, RwLock};
 
 // Neither credential leaves the native host or survives process exit.
 struct Session {
+    api: LocalApi,
     client: Client,
     cookie: Mutex<SessionCookie>,
 }
@@ -42,13 +44,15 @@ async fn read_json(mut response: Response, limit: usize) -> Result<Value> {
     serde_json::from_slice(&body).map_err(|_| "UNAVAILABLE")
 }
 
-pub(crate) async fn login(credentials: Value) -> Result<Value> {
+pub(crate) async fn login(credentials: Value, runtime: HostRuntime) -> Result<Value> {
     let _login = SIGNING_IN.try_lock().map_err(|_| "CONFLICT")?;
     let previous = SESSION.write().await.take();
     // Unprotect the device credential once per login. The workspace cookie can rotate.
-    let bearer = tauri::async_runtime::spawn_blocking(super::platform::desktop_token)
-        .await
-        .map_err(|_| "DEVICE_UNAVAILABLE")??;
+    let bearer = tauri::async_runtime::spawn_blocking(move || {
+        super::platform::desktop_token(&runtime.directory)
+    })
+    .await
+    .map_err(|_| "DEVICE_UNAVAILABLE")??;
     let mut auth = header::HeaderValue::from_str(&format!("Bearer {bearer}"))
         .map_err(|_| "DEVICE_UNAVAILABLE")?;
     auth.set_sensitive(true);
@@ -63,7 +67,7 @@ pub(crate) async fn login(credentials: Value) -> Result<Value> {
         .build()
         .map_err(|_| "UNAVAILABLE")?;
     let mut request = client
-        .post("http://127.0.0.1:18080/api/v1/sessions")
+        .post(runtime.api.sessions())
         .header(header::CONTENT_TYPE, "application/json")
         .body(credentials.to_string());
     if let Some(previous) = previous {
@@ -83,7 +87,11 @@ pub(crate) async fn login(credentials: Value) -> Result<Value> {
     if data["username"] != credentials["username"] || zone.is_empty() {
         return Err("UNAVAILABLE");
     }
-    *SESSION.write().await = Some(Arc::new(Session { client, cookie }));
+    *SESSION.write().await = Some(Arc::new(Session {
+        api: runtime.api,
+        client,
+        cookie,
+    }));
     Ok(json!({"username":name,"zone":zone}))
 }
 
@@ -122,7 +130,7 @@ impl Session {
     }
 
     async fn send(&self, cookie: &mut SessionCookie, call: WorkspaceRequest) -> Result<Value> {
-        let response = cookie.send(call.request(&self.client)).await?;
+        let response = cookie.send(call.request(&self.client, self.api)).await?;
         status(response.status())?;
         let limit = if matches!(call, WorkspaceRequest::List(_) | WorkspaceRequest::Plan(_)) {
             128 * 1024
@@ -148,6 +156,7 @@ mod tests {
                 reqwest::header::HeaderValue::from_static("JSESSIONID=fixture"),
             );
             Ok(Arc::new(Session {
+                api: super::LocalApi::Compose,
                 client: Client::new(),
                 cookie: super::Mutex::new(super::SessionCookie::login(&headers)?),
             }))

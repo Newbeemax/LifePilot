@@ -195,9 +195,10 @@ class InfrastructureIT {
     }
 
     @Test
-    void stableCodesAndInternalOriginMatchTransport(
-            @org.springframework.beans.factory.annotation.Value("${lifepilot.ai.base-url}") String origin)
-            throws Exception {
+    void stableCodesAndInternalOriginMatchTransport() throws Exception {
+        var compose = org.springframework.core.io.support.PropertiesLoaderUtils.loadAllProperties(
+                "application-compose.properties");
+        var origin = compose.getProperty("lifepilot.ai.base-url");
         var wire = mapper.readTree(java.nio.file.Files.readString(CONTRACTS.resolve("transport.json")));
         assertThat(origin).isEqualTo(wire.get("ai").get("origin").asString());
         try {

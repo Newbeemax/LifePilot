@@ -1,14 +1,11 @@
 //! Keep the desktop bearer in the native host. The WebView supplies neither paths nor commands.
 #[cfg(windows)]
-pub(crate) fn desktop_token() -> Result<String, &'static str> {
+pub(crate) fn desktop_token(directory: &std::path::Path) -> Result<String, &'static str> {
     use std::{
         os::windows::process::CommandExt,
-        path::Path,
         process::{Command, Stdio},
     };
 
-    // Both dev and debug builds use the credentials provisioned by Initialize-Database.ps1.
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.local");
     let script = r#"
         $ErrorActionPreference = 'Stop'
         Add-Type -AssemblyName System.Security
@@ -40,6 +37,6 @@ pub(crate) fn desktop_token() -> Result<String, &'static str> {
 }
 
 #[cfg(not(windows))]
-pub(crate) fn desktop_token() -> Result<String, &'static str> {
+pub(crate) fn desktop_token(_directory: &std::path::Path) -> Result<String, &'static str> {
     Err("DEVICE_UNAVAILABLE")
 }

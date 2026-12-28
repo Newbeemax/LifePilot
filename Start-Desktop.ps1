@@ -1,4 +1,4 @@
-param([ValidateSet('dev','check','build','web','verify','host')][string]$Mode = 'dev')
+param([ValidateSet('dev','check','build','web','verify','host','release')][string]$Mode = 'dev')
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 $originalPath = $env:Path
@@ -33,6 +33,7 @@ try {
         'web'   { npm.cmd run dev }
         'check' { npm.cmd run check }
         'verify' { npm.cmd run verify }
+        'release' { npm.cmd run tauri -- build --no-bundle --ci }
         'build' { npm.cmd run tauri -- build --debug --no-bundle }
     }
     if ($LASTEXITCODE) { throw "Desktop $Mode failed." }

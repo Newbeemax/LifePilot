@@ -1,8 +1,7 @@
 //! The WebView can choose a task operation, never an origin, route or request headers.
+use super::LocalApi;
 use reqwest::{header, Client, RequestBuilder};
 use serde_json::{json, Value};
-
-const TASKS: &str = "http://127.0.0.1:18080/api/v1/tasks";
 
 pub(crate) enum WorkspaceRequest {
     Plan(super::plan::PlanRequest),
@@ -111,14 +110,15 @@ impl WorkspaceRequest {
         }
     }
 
-    pub(super) fn request(&self, client: &Client) -> RequestBuilder {
+    pub(super) fn request(&self, client: &Client, api: LocalApi) -> RequestBuilder {
+        let tasks = api.tasks();
         let (builder, body) = match self {
-            Self::Plan(plan) => return plan.request(client),
-            Self::List(None) => return client.get(TASKS),
-            Self::List(Some(before)) => return client.get(format!("{TASKS}?before={before}")),
-            Self::Create(body) => (client.post(TASKS), body),
-            Self::Update(id, body) => (client.put(format!("{TASKS}/{id}")), body),
-            Self::Transition(id, body) => (client.patch(format!("{TASKS}/{id}/state")), body),
+            Self::Plan(plan) => return plan.request(client, api),
+            Self::List(None) => return client.get(tasks),
+            Self::List(Some(before)) => return client.get(format!("{tasks}?before={before}")),
+            Self::Create(body) => (client.post(tasks), body),
+            Self::Update(id, body) => (client.put(format!("{tasks}/{id}")), body),
+            Self::Transition(id, body) => (client.patch(format!("{tasks}/{id}/state")), body),
         };
         builder
             .header(header::CONTENT_TYPE, "application/json")
@@ -165,7 +165,7 @@ mod tests {
         let wire: Value =
             serde_json::from_str(include_str!("../../../../../contracts/v1/transport.json"))?;
         assert_eq!(
-            TASKS,
+            LocalApi::Compose.tasks(),
             format!(
                 "{}{}tasks",
                 wire["java"]["origin"].as_str().ok_or("origin")?,
@@ -202,10 +202,13 @@ mod tests {
         ] {
             let req = WorkspaceRequest::parse(command, &args)
                 .ok_or("invalid request")?
-                .request(&client)
+                .request(&client, LocalApi::Compose)
                 .build()?;
             assert_eq!(req.method().as_str(), verb);
-            assert_eq!(req.url().as_str(), format!("{TASKS}{suffix}"));
+            assert_eq!(
+                req.url().as_str(),
+                format!("{}{suffix}", LocalApi::Compose.tasks())
+            );
             if let Some(body) = req.body() {
                 let actual: Value = serde_json::from_slice(body.as_bytes().ok_or("body")?)?;
                 let mut expected = args;
