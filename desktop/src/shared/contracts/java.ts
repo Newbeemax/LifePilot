@@ -9,6 +9,22 @@ export interface paths {
     };
     get?: never;
     put?: never;
+    post: operations["create_1"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/tasks": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["list"];
+    put?: never;
     post: operations["create"];
     delete?: never;
     options?: never;
@@ -16,10 +32,61 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/tasks/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations["edit"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/tasks/{id}/state": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: operations["changeState"];
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    ChangeTaskStateRequest: {
+      expectedState: string;
+      note?: string | null;
+      state: string;
+    };
+    CreateTaskRequest: {
+      dueAt?: string | null;
+      /** Format: int32 */
+      priority?: number | null;
+      requestKey: string;
+      title: string;
+    };
+    EditTaskRequest: {
+      dueAt?: string | null;
+      expectedState: string;
+      /** Format: int32 */
+      priority?: number | null;
+      title: string;
+    };
     LoginRequest: {
       password: string;
       username: string;
@@ -45,6 +112,21 @@ export interface components {
         field: string;
       }[];
     };
+    TaskPageResponse: {
+      hasMore: boolean;
+      items: components["schemas"]["TaskResponse"][];
+      nextCursor: string | null;
+    };
+    TaskResponse: {
+      dueAt: string | null;
+      id: string;
+      /** Format: int32 */
+      priority: number | null;
+      state: string;
+      /** Format: int32 */
+      suggested: number;
+      title: string;
+    };
   };
   responses: never;
   parameters: never;
@@ -54,7 +136,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  create: {
+  create_1: {
     parameters: {
       query?: never;
       header?: never;
@@ -74,6 +156,113 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["LoginResponse"];
+        };
+      };
+    };
+  };
+  list: {
+    parameters: {
+      query?: {
+        before?: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "*/*": components["schemas"]["TaskPageResponse"];
+        };
+      };
+    };
+  };
+  create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CreateTaskRequest"];
+      };
+    };
+    responses: {
+      /** @description Existing task for the same request */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "*/*": components["schemas"]["TaskResponse"];
+        };
+      };
+      /** @description Task created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "*/*": components["schemas"]["TaskResponse"];
+        };
+      };
+    };
+  };
+  edit: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["EditTaskRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "*/*": components["schemas"]["TaskResponse"];
+        };
+      };
+    };
+  };
+  changeState: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ChangeTaskStateRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "*/*": components["schemas"]["TaskResponse"];
         };
       };
     };

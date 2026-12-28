@@ -17,10 +17,24 @@ const problem = ajv.compile(java.components.schemas.ProblemDetail);
 
 it("keeps desktop permissions and the Java HTTP surface explicit", () => {
   expect(wire.version).toBe(1);
-  expect(wire.ipc.commands).toEqual(["login"]);
+  expect(wire.ipc.commands).toEqual([
+    "login",
+    "list_tasks",
+    "create_task",
+    "update_task",
+    "transition_task",
+  ]);
   expect(java.info.version).toBe("v" + wire.version);
   expect(java.servers.map((server) => server.url)).toEqual([wire.java.origin]);
-  expect(Object.keys(java.paths)).toEqual(["/api/v1/sessions"]);
+  expect(Object.keys(java.paths).sort()).toEqual([
+    "/api/v1/sessions",
+    "/api/v1/tasks",
+    "/api/v1/tasks/{id}",
+    "/api/v1/tasks/{id}/state",
+  ]);
+  expect(Object.keys(java.paths["/api/v1/tasks"]).sort()).toEqual(["get", "post"]);
+  expect(Object.keys(java.paths["/api/v1/tasks/{id}"])).toEqual(["put"]);
+  expect(Object.keys(java.paths["/api/v1/tasks/{id}/state"])).toEqual(["patch"]);
   expect(Object.keys(java.paths["/api/v1/sessions"])).toEqual(["post"]);
   expect(Object.keys(java.components.schemas.LoginRequest.properties).sort()).toEqual([
     "password",
@@ -35,6 +49,32 @@ it("keeps desktop permissions and the Java HTTP surface explicit", () => {
     type: "http",
     scheme: wire.java.auth.toLowerCase(),
   });
+});
+
+it("keeps create retries, explicit nulls and page cursors consistent with the task bridge", () => {
+  const { TaskResponse, TaskPageResponse } = java.components.schemas;
+  const post = java.paths["/api/v1/tasks"].post;
+  for (const code of [200, 201]) {
+    const payload = Object.values(post.responses[code].content);
+    expect(payload[0].schema.$ref).toBe("#/components/schemas/TaskResponse");
+  }
+  expect([...TaskResponse.required].sort()).toEqual([
+    "dueAt",
+    "id",
+    "priority",
+    "state",
+    "suggested",
+    "title",
+  ]);
+  expect([...TaskPageResponse.required].sort()).toEqual([
+    "hasMore",
+    "items",
+    "nextCursor",
+  ]);
+  expect(TaskResponse.properties.id.type).toBe("string");
+  expect(TaskResponse.properties.priority.type).toContain("null");
+  expect(TaskResponse.properties.dueAt.type).toContain("null");
+  expect(TaskPageResponse.properties.nextCursor.type).toContain("null");
 });
 
 it("checks the Java error against OpenAPI before projecting its safe fields", () => {

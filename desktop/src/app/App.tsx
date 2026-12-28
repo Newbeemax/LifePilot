@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
+import { TaskWorkspace } from "../features/tasks/TaskWorkspace";
+import { tasks } from "../platform/tasks";
 import { login } from "../platform/login";
 import { BrandMark } from "../shared/ui/BrandMark";
 import { Landscape } from "../shared/ui/Landscape";
@@ -16,6 +18,11 @@ export function App({ version }: AppProps) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [visible, setVisible] = useState(false);
+  const expire = useCallback(() => {
+    setUser(undefined);
+    setVisible(false);
+    setError("登录已失效，请重新登录。");
+  }, []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
@@ -44,6 +51,16 @@ export function App({ version }: AppProps) {
       setPending(false);
     }
   }
+  if (user) {
+    return (
+      <TaskWorkspace
+        api={tasks}
+        username={user.username}
+        zone={user.zone}
+        onSessionExpired={expire}
+      />
+    );
+  }
   return (
     <main className="login-shell">
       <aside className="scenery" aria-label="LifePilot">
@@ -55,95 +72,77 @@ export function App({ version }: AppProps) {
         <span className="version">DESKTOP · {version}</span>
       </aside>
       <section className="entry">
-        {user ? (
-          <div role="status" className="panel">
-            <svg aria-hidden="true" viewBox="0 0 48 48" width="48" className="mb-5">
-              <circle cx="24" cy="24" r="24" fill="#daf5eb" />
-              <path
-                d="m14 24 7 7 14-15"
-                fill="none"
-                stroke="#096d68"
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-            </svg>
-            <h2>你好，{user.username}</h2>
-            <p>已登录本地工作空间</p>
-            <div className="zone">时区 · {user.zone}</div>
-          </div>
-        ) : (
-          <form onSubmit={submit} className="panel" aria-busy={pending}>
-            <h2>欢迎回来</h2>
-            <p>登录你的本地工作空间</p>
-            <label htmlFor="name">用户名</label>
+        <form onSubmit={submit} className="panel" aria-busy={pending}>
+          <h2>欢迎回来</h2>
+          <p>登录你的本地工作空间</p>
+          <label htmlFor="name">用户名</label>
+          <input
+            id="name"
+            name="username"
+            autoComplete="username"
+            placeholder="输入用户名"
+            maxLength={64}
+            required
+            readOnly={pending}
+          />
+          <label htmlFor="password">密码</label>
+          <div className="relative">
             <input
-              id="name"
-              name="username"
-              autoComplete="username"
-              placeholder="输入用户名"
-              maxLength={64}
+              id="password"
+              name="password"
+              type={visible ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="输入密码"
+              maxLength={128}
               required
               readOnly={pending}
             />
-            <label htmlFor="password">密码</label>
-            <div className="relative">
-              <input
-                id="password"
-                name="password"
-                type={visible ? "text" : "password"}
-                autoComplete="current-password"
-                placeholder="输入密码"
-                maxLength={128}
-                required
-                readOnly={pending}
-              />
-              <button
-                className="eye"
-                type="button"
-                aria-label={visible ? "隐藏密码" : "显示密码"}
-                onClick={() => setVisible(!visible)}
+            <button
+              className="eye"
+              type="button"
+              aria-label={visible ? "隐藏密码" : "显示密码"}
+              onClick={() => setVisible(!visible)}
+            >
+              <svg
+                width="20"
+                height="20"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="1.65"
+                strokeLinecap="round"
+                aria-hidden="true"
               >
-                <svg
-                  width="20"
-                  height="20"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth="1.65"
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <path d="M2 12Q6 5 12 5t10 7q-4 7-10 7T2 12Z" />
-                  <circle cx="12" cy="12" r="3" />
-                  {visible && <path d="M3 3l18 18" />}
-                </svg>
-              </button>
-            </div>
-            {error && (
-              <div className="error" role="alert">
-                {error}
-              </div>
-            )}
-            <button className="submit" type="submit" disabled={pending}>
-              {pending ? "正在登录…" : "登录"}
-              {!pending && (
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  fill="none"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M4 12h16m-6-6 6 6-6 6" />
-                </svg>
-              )}
+                <path d="M2 12Q6 5 12 5t10 7q-4 7-10 7T2 12Z" />
+                <circle cx="12" cy="12" r="3" />
+                {visible && <path d="M3 3l18 18" />}
+              </svg>
             </button>
-          </form>
-        )}
+          </div>
+          {error && (
+            <div className="error" role="alert">
+              {error}
+            </div>
+          )}
+          <button className="submit" type="submit" disabled={pending}>
+            {pending ? "正在登录…" : "登录"}
+            {!pending && (
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                fill="none"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4 12h16m-6-6 6 6-6 6" />
+              </svg>
+            )}
+          </button>
+        </form>
       </section>
     </main>
   );

@@ -1,20 +1,18 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { components } from "../shared/contracts/java";
+import { isRecord, request } from "./ipc";
 
 export type Credentials = components["schemas"]["LoginRequest"];
 type Profile = Required<components["schemas"]["LoginResponse"]>;
-type Reply = { version: number; requestId: string } & (
-  { ok: true; data: Profile } | { ok: false; error: { code: string } }
-);
 
-export async function login(args: Credentials) {
-  if (!isTauri()) throw new Error("DESKTOP_REQUIRED");
-  const requestId = crypto.randomUUID();
-  const reply = await invoke<Reply>("login", { version: 1, requestId, args });
-  if (reply.version !== 1 || reply.requestId !== requestId)
+/** Expose profile fields only. The native session owns both credentials. */
+export async function login(args: Credentials): Promise<Profile> {
+  const data = await request("login", args);
+  if (
+    !isRecord(data) ||
+    data.username !== args.username ||
+    typeof data.zone !== "string" ||
+    !data.zone
+  )
     throw new Error("UNAVAILABLE");
-  if (!reply.ok) throw new Error(reply.error.code);
-  if (reply.data.username !== args.username || !reply.data.zone)
-    throw new Error("UNAVAILABLE");
-  return reply.data;
+  return { username: args.username, zone: data.zone };
 }

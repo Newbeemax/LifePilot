@@ -2,6 +2,7 @@ package app.lifepilot.api;
 
 import static app.lifepilot.api.Failures.problem;
 
+import app.lifepilot.application.task.TaskUseCase;
 import java.util.List;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DuplicateKeyException;
@@ -35,7 +36,10 @@ public class ApiExceptionHandler {
                         .toList());
     }
 
-    @ExceptionHandler(app.lifepilot.application.login.LoginUseCase.InvalidCredentials.class)
+    @ExceptionHandler({
+        app.lifepilot.application.login.LoginUseCase.InvalidCredentials.class,
+        TaskUseCase.SignInRequired.class
+    })
     ProblemDetail invalidCredentials() {
         return problem(401, List.of());
     }
@@ -45,7 +49,12 @@ public class ApiExceptionHandler {
         return problem(403, List.of());
     }
 
-    @ExceptionHandler(DuplicateKeyException.class)
+    @ExceptionHandler(TaskUseCase.MissingTask.class)
+    ProblemDetail taskNotFound() {
+        return problem(404, List.of());
+    }
+
+    @ExceptionHandler({DuplicateKeyException.class, TaskUseCase.Conflict.class})
     ProblemDetail conflict() {
         return problem(409, List.of());
     }

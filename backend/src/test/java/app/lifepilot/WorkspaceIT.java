@@ -2,9 +2,10 @@ package app.lifepilot;
 
 import static app.lifepilot.domain.workspace.VerifiedAccount.Verification.*;
 import static org.assertj.core.api.Assertions.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import app.lifepilot.application.task.TaskUseCase;
 import app.lifepilot.application.workspace.WorkspaceUseCase;
 import app.lifepilot.domain.workspace.VerifiedAccount;
 import app.lifepilot.domain.workspace.Workspace;
@@ -24,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +37,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -105,6 +108,10 @@ class WorkspaceIT {
     @BeforeEach
     void emptyFixture() {
         assertThat(jdbc.queryForObject("SELECT DATABASE()", String.class)).isEqualTo("workspace_fixture");
+        jdbc.update("DELETE FROM intervention");
+        jdbc.update("DELETE FROM outcome");
+        jdbc.update("DELETE FROM task_session");
+        jdbc.update("DELETE FROM task");
         jdbc.update("DELETE FROM consent");
         jdbc.update("DELETE FROM goal");
         jdbc.update("DELETE FROM local_profile");
@@ -273,6 +280,130 @@ class WorkspaceIT {
         workspaces.open(OWNER, UTC);
         http.perform(login("fixture", PASSWORD)).andExpect(status().isForbidden());
         assertThat(workspaces.open(RETURNING, MELBOURNE).zone()).isEqualTo(UTC);
+    }
+
+    // Reuse the authenticated MySQL fixture so ownership and task writes exercise the same transaction boundary.
+    @Nested
+    class TaskOperations {
+        static final String PATH = "/api/v1/tasks";
+
+        @Autowired
+        TaskUseCase tasks;
+
+        final TaskUseCase.Actor owner = new TaskUseCase.Actor(OWNER);
+
+        @Test
+        void requiresBothSessionAndDeviceAndRejectsAnUnrelatedOwner() throws Exception {
+            http.perform(get(PATH).header("Authorization", "Bearer " + DEVICE)).andExpect(status().isUnauthorized());
+            var session = (MockHttpSession) http.perform(login("fixture", PASSWORD))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getRequest()
+                    .getSession(false);
+            http.perform(get(PATH).session(session)).andExpect(status().isUnauthorized());
+            String body = "{\"title\":\"draft\",\"requestKey\":\"" + UUID.randomUUID() + "\"}";
+            http.perform(post(PATH)
+                            .session(session)
+                            .header("Authorization", "Bearer " + DEVICE)
+                            .contentType("application/json")
+                            .content(body))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").isString())
+                    .andExpect(jsonPath("$.state").value("pending"));
+            http.perform(post(PATH)
+                            .session(session)
+                            .header("Authorization", "Bearer " + DEVICE)
+                            .contentType("application/json")
+                            .content(body))
+                    .andExpect(status().isOk());
+            http.perform(get(PATH).session(session).header("Authorization", "Bearer " + DEVICE))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items.length()").value(1));
+            session.setAttribute("verifiedAccount", OTHER);
+            http.perform(get(PATH).session(session).header("Authorization", "Bearer " + DEVICE))
+                    .andExpect(status().isForbidden());
+        }
+
+        @Test
+        void concurrentRetriesOnlyInsertOnceAndCannotOverwriteAnEdit() throws Exception {
+            workspaces.open(OWNER, MELBOURNE);
+            var key = UUID.randomUUID();
+            Callable<Boolean> create =
+                    () -> tasks.create(owner, key, "draft", null, null).created();
+            assertThat(race(create, create)).isEqualTo(1);
+            var page = tasks.list(owner, null);
+            assertThat(page.items()).hasSize(1);
+            var id = Long.parseLong(page.items().getFirst().id());
+            var due = Instant.parse("2026-12-02T11:00:00.123Z");
+            var updated = tasks.edit(owner, id, "pending", " revised ", 1, due);
+            assertThat(updated.suggested()).isEqualTo(3);
+            assertThat(updated.title()).isEqualTo("revised");
+            assertThatThrownBy(create::call).isInstanceOf(TaskUseCase.Conflict.class);
+            assertThat(tasks.list(owner, null).items()).containsExactly(updated);
+        }
+
+        @Test
+        void serializesCompetingStartsAndRecordsOnlyExplicitResults() throws Exception {
+            workspaces.open(OWNER, UTC);
+            var id = Long.parseLong(tasks.create(owner, UUID.randomUUID(), "draft", null, null)
+                    .task()
+                    .id());
+            jdbc.update(
+                    "INSERT INTO intervention(task_id,kind,status,due_at) VALUES (?, 'check', 'queued', UTC_TIMESTAMP(3))",
+                    id);
+            Callable<Boolean> start = () -> {
+                try {
+                    tasks.transition(owner, id, "pending", "active", null);
+                    return true;
+                } catch (TaskUseCase.Conflict conflict) {
+                    return false;
+                }
+            };
+            assertThat(race(start, start)).isEqualTo(1);
+            tasks.transition(owner, id, "active", "paused", null);
+            tasks.transition(owner, id, "paused", "active", null);
+            tasks.transition(owner, id, "active", "partial", " progress ");
+            tasks.transition(owner, id, "partial", "completed", null);
+            assertThatThrownBy(() -> tasks.edit(owner, id, "completed", "changed", null, null))
+                    .isInstanceOf(TaskUseCase.Conflict.class);
+            tasks.transition(owner, id, "completed", "pending", null);
+            tasks.transition(owner, id, "pending", "cancelled", null);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM task_session WHERE end_at IS NOT NULL", Integer.class))
+                    .isEqualTo(2);
+            assertThat(jdbc.queryForList("SELECT decision FROM outcome ORDER BY id", String.class))
+                    .containsExactly("partial", "completed", "reopened", "cancelled");
+            assertThat(jdbc.queryForObject("SELECT note FROM outcome WHERE decision='partial'", String.class))
+                    .isEqualTo("progress");
+            assertThat(jdbc.queryForObject("SELECT status FROM intervention", String.class))
+                    .isEqualTo("withdrawn");
+        }
+
+        @Test
+        void failedTimerWriteRollsBackTheStateChange() {
+            workspaces.open(OWNER, UTC);
+            var id = Long.parseLong(tasks.create(owner, UUID.randomUUID(), "draft", null, null)
+                    .task()
+                    .id());
+            // An existing open timer violates the unique running_id constraint on the second write.
+            jdbc.update("INSERT INTO task_session(task_id,start_at) VALUES (?,UTC_TIMESTAMP(3))", id);
+            assertThatThrownBy(() -> tasks.transition(owner, id, "pending", "active", null))
+                    .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+            assertThat(tasks.list(owner, null).items().getFirst().state()).isEqualTo("pending");
+        }
+
+        @Test
+        void cursorIsExclusiveEvenAfterAnotherInsert() {
+            workspaces.open(OWNER, UTC);
+            for (int i = 0; i < 51; i++)
+                jdbc.update("INSERT INTO task(request_key,title) VALUES (UUID_TO_BIN(UUID()),?)", "entry" + i);
+            var first = tasks.list(owner, null);
+            assertThat(first.items()).hasSize(50);
+            assertThat(first.nextCursor()).isEqualTo(first.items().getLast().id());
+            tasks.create(owner, UUID.randomUUID(), "newest", null, null);
+            var rest = tasks.list(owner, Long.valueOf(first.nextCursor()));
+            assertThat(rest.items()).extracting(TaskUseCase.Result::title).containsExactly("entry0");
+            assertThat(rest.nextCursor()).isNull();
+        }
     }
 
     private boolean attemptOpen(VerifiedAccount account) {

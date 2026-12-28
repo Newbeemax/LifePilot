@@ -1,39 +1,78 @@
-use reqwest::{header, redirect::Policy, Client, StatusCode};
+mod task;
+pub(crate) use task::TaskRequest;
+
+use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde_json::{json, Value};
-use std::{sync::Mutex, time::Duration};
+use std::{sync::Arc, time::Duration};
+use tauri::async_runtime::{Mutex, RwLock};
 
-// Never put the session cookie into the IPC response, browser storage or logs.
-static SESSION: Mutex<Option<header::HeaderValue>> = Mutex::new(None);
+// Neither credential leaves the native host or survives process exit.
+struct Session {
+    client: Client,
+    cookie: header::HeaderValue,
+}
 
-pub(crate) async fn login(credentials: Value) -> Result<Value, &'static str> {
+type Result<T> = std::result::Result<T, &'static str>;
+static SESSION: RwLock<Option<Arc<Session>>> = RwLock::const_new(None);
+static SIGNING_IN: Mutex<()> = Mutex::const_new(());
+
+fn status(code: StatusCode) -> Result<()> {
+    match code {
+        StatusCode::OK | StatusCode::CREATED => Ok(()),
+        StatusCode::UNAUTHORIZED => Err("UNAUTHENTICATED"),
+        StatusCode::FORBIDDEN => Err("FORBIDDEN"),
+        StatusCode::NOT_FOUND => Err("NOT_FOUND"),
+        StatusCode::CONFLICT => Err("CONFLICT"),
+        StatusCode::UNPROCESSABLE_ENTITY | StatusCode::BAD_REQUEST => Err("INVALID_INPUT"),
+        _ => Err("UNAVAILABLE"),
+    }
+}
+
+async fn read_json(mut response: Response, limit: usize) -> Result<Value> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| "UNAVAILABLE")? {
+        if body.len() + chunk.len() > limit {
+            return Err("UNAVAILABLE");
+        }
+        body.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&body).map_err(|_| "UNAVAILABLE")
+}
+
+pub(crate) async fn login(credentials: Value) -> Result<Value> {
+    let _login = SIGNING_IN.try_lock().map_err(|_| "CONFLICT")?;
+    let previous = SESSION.write().await.take();
+    // Unprotect once per login. Tasks reuse the same client and cookie.
     let bearer = tauri::async_runtime::spawn_blocking(super::platform::desktop_token)
         .await
         .map_err(|_| "DEVICE_UNAVAILABLE")??;
+    let mut auth = header::HeaderValue::from_str(&format!("Bearer {bearer}"))
+        .map_err(|_| "DEVICE_UNAVAILABLE")?;
+    auth.set_sensitive(true);
+    let mut headers = header::HeaderMap::new();
+    headers.insert(header::AUTHORIZATION, auth);
     let client = Client::builder()
+        .default_headers(headers)
         .no_proxy()
         .redirect(Policy::none())
+        .retry(reqwest::retry::never())
         .timeout(Duration::from_secs(10))
         .build()
         .map_err(|_| "UNAVAILABLE")?;
     let mut request = client
         .post("http://127.0.0.1:18080/api/v1/sessions")
-        .bearer_auth(bearer)
         .header(header::CONTENT_TYPE, "application/json")
         .body(credentials.to_string());
-    if let Some(cookie) = SESSION.lock().map_err(|_| "UNAVAILABLE")?.take() {
-        request = request.header(header::COOKIE, cookie);
+    if let Some(previous) = previous {
+        request = request.header(header::COOKIE, previous.cookie.clone());
     }
-    let mut response = request.send().await.map_err(|_| "UNAVAILABLE")?;
-    match response.status() {
-        StatusCode::OK => (),
-        StatusCode::UNAUTHORIZED if response.headers().contains_key(header::WWW_AUTHENTICATE) => {
-            return Err("DEVICE_UNAVAILABLE")
-        }
-        StatusCode::UNAUTHORIZED => return Err("UNAUTHENTICATED"),
-        StatusCode::FORBIDDEN => return Err("FORBIDDEN"),
-        StatusCode::UNPROCESSABLE_ENTITY | StatusCode::BAD_REQUEST => return Err("INVALID_INPUT"),
-        _ => return Err("UNAVAILABLE"),
+    let response = request.send().await.map_err(|_| "UNAVAILABLE")?;
+    if response.status() == StatusCode::UNAUTHORIZED
+        && response.headers().contains_key(header::WWW_AUTHENTICATE)
+    {
+        return Err("DEVICE_UNAVAILABLE");
     }
+    status(response.status())?;
     let cookie = response
         .headers()
         .get(header::SET_COOKIE)
@@ -43,27 +82,107 @@ pub(crate) async fn login(credentials: Value) -> Result<Value, &'static str> {
         .ok_or("UNAVAILABLE")?;
     let mut cookie = header::HeaderValue::from_str(cookie).map_err(|_| "UNAVAILABLE")?;
     cookie.set_sensitive(true);
-    let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| "UNAVAILABLE")? {
-        if body.len() + chunk.len() > 2048 {
-            return Err("UNAVAILABLE");
-        }
-        body.extend_from_slice(&chunk);
-    }
-    let data: Value = serde_json::from_slice(&body).map_err(|_| "UNAVAILABLE")?;
+    let data = read_json(response, 2048).await?;
     let name = data["username"].as_str().ok_or("UNAVAILABLE")?;
     let zone = data["zone"].as_str().ok_or("UNAVAILABLE")?;
     if data["username"] != credentials["username"] || zone.is_empty() {
         return Err("UNAVAILABLE");
     }
-    *SESSION.lock().map_err(|_| "UNAVAILABLE")? = Some(cookie);
+    *SESSION.write().await = Some(Arc::new(Session { client, cookie }));
     Ok(json!({"username":name,"zone":zone}))
+}
+
+pub(crate) async fn tasks(call: TaskRequest) -> Result<Value> {
+    let session = SESSION.read().await.clone().ok_or("UNAUTHENTICATED")?;
+    let result = send(&session, call).await;
+    let mut current = SESSION.write().await;
+    session.finish(&mut current, result)
+}
+
+impl Session {
+    /// Only the originating login can consume a reply or expire its own credentials.
+    fn finish(
+        self: &Arc<Self>,
+        current: &mut Option<Arc<Self>>,
+        result: Result<Value>,
+    ) -> Result<Value> {
+        if !current.as_ref().is_some_and(|s| Arc::ptr_eq(s, self)) {
+            return Err("UNAUTHENTICATED");
+        }
+        if matches!(result, Err("UNAUTHENTICATED") | Err("FORBIDDEN")) {
+            *current = None;
+        }
+        result
+    }
+}
+
+async fn send(session: &Session, call: TaskRequest) -> Result<Value> {
+    let response = call
+        .request(&session.client)
+        .header(header::COOKIE, session.cookie.clone())
+        .send()
+        .await
+        .map_err(|_| "UNAVAILABLE")?;
+    status(response.status())?;
+    let limit = if matches!(call, TaskRequest::List(_)) {
+        128 * 1024
+    } else {
+        4096
+    };
+    call.response(read_json(response, limit).await?)
+        .ok_or("UNAVAILABLE")
 }
 
 #[cfg(test)]
 mod tests {
     use serde_json::{json, Value};
 
+    #[test]
+    fn late_replies_cannot_replace_or_clear_a_new_login() {
+        use super::{Arc, Client, Session};
+        let session = || {
+            Arc::new(Session {
+                client: Client::new(),
+                cookie: reqwest::header::HeaderValue::from_static("JSESSIONID=fixture"),
+            })
+        };
+        let old = session();
+        let fresh = session();
+        let mut active = Some(fresh.clone());
+        assert_eq!(
+            old.finish(&mut active, Ok(json!({"items":[]}))),
+            Err("UNAUTHENTICATED")
+        );
+        assert_eq!(
+            old.finish(&mut active, Err("FORBIDDEN")),
+            Err("UNAUTHENTICATED")
+        );
+        assert!(active
+            .as_ref()
+            .is_some_and(|current| Arc::ptr_eq(current, &fresh)));
+        assert_eq!(
+            fresh.finish(&mut active, Err("UNAUTHENTICATED")),
+            Err("UNAUTHENTICATED")
+        );
+        assert!(active.is_none());
+    }
+
+    #[test]
+    fn tasks_require_login_and_map_session_expiry_to_a_safe_code() {
+        assert_eq!(
+            tauri::async_runtime::block_on(super::tasks(super::TaskRequest::List(None))),
+            Err("UNAUTHENTICATED")
+        );
+        for (code, error) in [
+            (reqwest::StatusCode::UNAUTHORIZED, "UNAUTHENTICATED"),
+            (reqwest::StatusCode::FORBIDDEN, "FORBIDDEN"),
+            (reqwest::StatusCode::NOT_FOUND, "NOT_FOUND"),
+            (reqwest::StatusCode::CONFLICT, "CONFLICT"),
+            (reqwest::StatusCode::FOUND, "UNAVAILABLE"),
+        ] {
+            assert_eq!(super::status(code), Err(error));
+        }
+    }
     #[test]
     fn java_problem_projects_only_code_and_trace() -> Result<(), Box<dyn std::error::Error>> {
         let wire: Value =

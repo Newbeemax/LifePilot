@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import { tasks } from "../platform/tasks";
 import * as bridge from "../platform/login";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
@@ -37,6 +38,9 @@ it("mounts the shell in strict mode without a backend or a Tauri bridge", () => 
 
 // Credentials must travel through the host. No browser HTTP or persisted form values.
 it("opens the workspace after a successful login", async () => {
+  const list = vi
+    .spyOn(tasks, "list")
+    .mockResolvedValue({ items: [], nextCursor: null, hasMore: false });
   const submit = vi
     .spyOn(bridge, "login")
     .mockResolvedValueOnce({ username: "tester", zone: "UTC" });
@@ -44,7 +48,8 @@ it("opens the workspace after a successful login", async () => {
   fireEvent.change(screen.getByLabelText("用户名"), { target: { value: " tester " } });
   fireEvent.change(screen.getByLabelText("密码"), { target: { value: " private " } });
   fireEvent.click(screen.getByRole("button", { name: "登录" }));
-  expect(await screen.findByRole("status")).toHaveTextContent("tester");
+  expect(await screen.findByText(/tester/)).toBeVisible();
+  expect(list).toHaveBeenCalled();
   expect(submit).toHaveBeenCalledWith({ username: "tester", password: " private " });
   expect(screen.queryByLabelText("密码")).not.toBeInTheDocument();
 });
@@ -56,4 +61,15 @@ it("shows a generic error and permits another attempt", async () => {
   fireEvent.click(screen.getByRole("button", { name: "登录" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("用户名或密码不正确");
   expect(screen.getByRole("button", { name: "登录" })).toBeEnabled();
+});
+
+it("returns to sign-in when the workspace session has expired", async () => {
+  vi.spyOn(bridge, "login").mockResolvedValue({ username: "tester", zone: "UTC" });
+  vi.spyOn(tasks, "list").mockRejectedValue(new Error("UNAUTHENTICATED"));
+  render(<App version="1" />);
+  fireEvent.change(screen.getByLabelText("用户名"), { target: { value: "tester" } });
+  fireEvent.change(screen.getByLabelText("密码"), { target: { value: "private" } });
+  fireEvent.click(screen.getByRole("button", { name: "登录" }));
+  expect(await screen.findByText("登录已失效，请重新登录。")).toBeVisible();
+  expect(screen.getByLabelText("密码")).toHaveValue("");
 });

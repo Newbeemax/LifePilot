@@ -1,16 +1,37 @@
+use crate::adapters::backend::{self, TaskRequest};
 use serde_json::{json, Value};
 use tauri::{
     ipc::{Invoke, InvokeBody},
     Runtime,
 };
 
-fn validated(body: &Value) -> Option<(&str, Value)> {
+const COMMANDS: [&str; 5] = [
+    "login",
+    "list_tasks",
+    "create_task",
+    "update_task",
+    "transition_task",
+];
+
+/// Only validated, typed operations can cross the desktop boundary.
+enum Action {
+    Login(Value),
+    Task(TaskRequest),
+}
+
+fn validated<'a>(command: &str, body: &'a Value) -> Option<(&'a str, Action)> {
     if body.as_object()?.len() != 3 || body["version"] != 1 {
         return None;
     }
     let id = body["requestId"].as_str()?;
+    if id.len() != 36 {
+        return None;
+    }
     uuid::Uuid::parse_str(id).ok()?;
     let args = &body["args"];
+    if command != "login" {
+        return Some((id, Action::Task(TaskRequest::parse(command, args)?)));
+    }
     let user = args["username"].as_str()?;
     let password = args["password"].as_str()?;
     if args.as_object()?.len() != 2
@@ -21,12 +42,13 @@ fn validated(body: &Value) -> Option<(&str, Value)> {
     {
         return None;
     }
-    Some((id, args.clone()))
+    Some((id, Action::Login(args.clone())))
 }
 
 pub(super) fn handle<R: Runtime>(invoke: Invoke<R>) -> bool {
     let view = invoke.message.webview_ref();
-    if invoke.message.command() != "login"
+    let command = invoke.message.command();
+    if !COMMANDS.contains(&command)
         || view.label() != "main"
         || !view
             .url()
@@ -39,13 +61,17 @@ pub(super) fn handle<R: Runtime>(invoke: Invoke<R>) -> bool {
         invoke.resolver.reject("INVALID_INPUT");
         return true;
     };
-    let Some((id, credentials)) = validated(body) else {
+    let Some((id, action)) = validated(command, body) else {
         invoke.resolver.reject("INVALID_INPUT");
         return true;
     };
     let request_id = id.to_owned();
     invoke.resolver.respond_async(async move {
-        Ok(match crate::adapters::backend::login(credentials).await {
+        let result = match action {
+            Action::Login(credentials) => backend::login(credentials).await,
+            Action::Task(request) => backend::tasks(request).await,
+        };
+        Ok(match result {
             Ok(data) => json!({"version":1,"requestId":request_id,"ok":true,"data":data}),
             Err(code) => {
                 json!({"version":1,"requestId":request_id,"ok":false,"error":{"code":code}})
@@ -67,11 +93,11 @@ mod tests {
     #[test]
     fn login_accepts_only_credentials() {
         let mut body = serde_json::json!({"version":1,"requestId":"b5fc8037-1d59-43b9-801e-e9d9fbae2c87","args":{"username":"fixture","password":"test-only"}});
-        assert!(super::validated(&body).is_some());
+        assert!(super::validated("login", &body).is_some());
         body["args"]["subject"] = serde_json::json!("override");
-        assert!(super::validated(&body).is_none());
+        assert!(super::validated("login", &body).is_none());
         body["args"] = serde_json::json!({"username":"fixture","password":""});
-        assert!(super::validated(&body).is_none());
+        assert!(super::validated("login", &body).is_none());
     }
 
     #[test]
@@ -79,7 +105,7 @@ mod tests {
         let wire: serde_json::Value =
             serde_json::from_str(include_str!("../../../contracts/v1/transport.json"))?;
         let ipc = &wire["ipc"];
-        assert_eq!(ipc["commands"], serde_json::json!(["login"]));
+        assert_eq!(ipc["commands"], serde_json::json!(super::COMMANDS));
         let label = ipc["window"].as_str().ok_or("missing IPC window")?;
         let app = crate::build_host(mock_builder(), tauri::generate_context!())?;
         let view = WebviewWindowBuilder::new(&app, label, Default::default()).build()?;
