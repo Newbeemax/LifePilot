@@ -1,5 +1,6 @@
 use crate::adapters::backend::{self, WorkspaceRequest};
 use crate::adapters::language::Language;
+use crate::adapters::runtime::HostRuntime;
 use serde_json::{json, Value};
 use tauri::Manager;
 use tauri::{
@@ -89,7 +90,10 @@ pub(super) fn handle<R: Runtime>(invoke: Invoke<R>) -> bool {
             })
             .await
             .unwrap_or(Err("UNAVAILABLE")),
-            Action::Login(credentials) => backend::login(credentials).await,
+            Action::Login(credentials) => match HostRuntime::current(&handle) {
+                Ok(runtime) => backend::login(credentials, runtime).await,
+                Err(code) => Err(code),
+            },
             Action::Task(request) => backend::tasks(request).await,
         };
         Ok(match result {

@@ -1,8 +1,8 @@
 //! Only workspace dates and typed entries may cross this bridge. The native
 //! session owns the origin and account for both reads and confirmations.
+use super::LocalApi;
 use reqwest::{header, Client, RequestBuilder};
 use serde_json::Value;
-const PLANS: &str = "http://127.0.0.1:18080/api/v1/plans";
 
 pub(crate) enum PlanRequest {
     Load(String),
@@ -56,11 +56,12 @@ impl PlanRequest {
             _ => None,
         }
     }
-    pub(super) fn request(&self, client: &Client) -> RequestBuilder {
+    pub(super) fn request(&self, client: &Client, api: LocalApi) -> RequestBuilder {
+        let plans = api.plans();
         match self {
-            Self::Load(day) => client.get(format!("{PLANS}/{day}")),
+            Self::Load(day) => client.get(format!("{plans}/{day}")),
             Self::Confirm(body) => client
-                .put(PLANS)
+                .put(plans)
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(body.to_string()),
         }

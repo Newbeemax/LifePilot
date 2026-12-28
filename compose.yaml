@@ -38,6 +38,7 @@ services:
       - source: desktop_verifier
         target: lifepilot.token-sha256
     environment:
+      SPRING_PROFILES_INCLUDE: compose
       SPRING_PROFILES_ACTIVE: ${LIFEPILOT_PROFILE:-default}
     networks: [default, inference]
   migration:

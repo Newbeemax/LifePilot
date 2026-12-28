@@ -4,11 +4,15 @@ LifePilot is a local-first Windows desktop app for managing tasks and planning e
 
 LifePilot 是一款本地优先的 Windows 桌面执行助手。开发预览版支持本机登录、任务执行与成果记录、每日排程、跨日改期和中英文切换。
 
-## Windows release target / Windows 成品目标
+## Windows installer prototype / Windows 安装原型
 
-The planned EXE installer will provide the required runtimes. LifePilot will create, start and upgrade local storage automatically. Users will be able to export a single encrypted, compressed archive and import it on a new PC through the app. These features are pending. The current debug executable still requires the development services described below.
+The Windows x64 installer (0.1.1) bundles Java 21 and MySQL 8.4. Users do not need to install Java, MySQL or Docker. Setup needs internet access if WebView2 is missing. On first launch, create a local account. LifePilot manages a private database for the current Windows user. The Docker instructions below are for development.
 
-正式版计划通过 EXE 安装程序提供所需运行组件，由应用自动创建、启动和升级本地资料库。用户可在界面中导出一个加密压缩包，在新电脑上导入，无需部署数据库。以上是发布目标，当前调试程序仍依赖下方开发环境。
+Windows x64 安装原型（0.1.1）内置 Java 21 和 MySQL 8.4，用户无需自行安装 Java、MySQL 或 Docker。若缺少 WebView2，安装时需要联网。首次启动时创建本地账户，应用为当前 Windows 用户管理独立数据库。下方 Docker 配置仅用于开发。
+
+Build with `./Build-Installer.ps1` on a Windows x64 build machine. Rerun setup to recover an interrupted installation. Rollback covers program files only. The prototype supports one local account and validates existing schemas. Automatic schema upgrades and encrypted archive transfer between PCs are pending.
+
+在 Windows x64 构建机上运行 `./Build-Installer.ps1` 打包。安装中断后可重新运行安装程序恢复，回退范围仅限程序文件。原型支持单个本地账户，对已有数据库只校验结构，尚未实现自动升级表结构及跨设备加密压缩包迁移。
 
 ## Components / 工程结构
 
