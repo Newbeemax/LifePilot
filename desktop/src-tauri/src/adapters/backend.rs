@@ -1,3 +1,5 @@
+mod session;
+use session::SessionCookie;
 mod task;
 pub(crate) use task::TaskRequest;
 
@@ -9,7 +11,7 @@ use tauri::async_runtime::{Mutex, RwLock};
 // Neither credential leaves the native host or survives process exit.
 struct Session {
     client: Client,
-    cookie: header::HeaderValue,
+    cookie: Mutex<SessionCookie>,
 }
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -42,7 +44,7 @@ async fn read_json(mut response: Response, limit: usize) -> Result<Value> {
 pub(crate) async fn login(credentials: Value) -> Result<Value> {
     let _login = SIGNING_IN.try_lock().map_err(|_| "CONFLICT")?;
     let previous = SESSION.write().await.take();
-    // Unprotect once per login. Tasks reuse the same client and cookie.
+    // Unprotect the device credential once per login. The workspace cookie can rotate.
     let bearer = tauri::async_runtime::spawn_blocking(super::platform::desktop_token)
         .await
         .map_err(|_| "DEVICE_UNAVAILABLE")??;
@@ -64,7 +66,7 @@ pub(crate) async fn login(credentials: Value) -> Result<Value> {
         .header(header::CONTENT_TYPE, "application/json")
         .body(credentials.to_string());
     if let Some(previous) = previous {
-        request = request.header(header::COOKIE, previous.cookie.clone());
+        request = previous.cookie.lock().await.attach(request);
     }
     let response = request.send().await.map_err(|_| "UNAVAILABLE")?;
     if response.status() == StatusCode::UNAUTHORIZED
@@ -73,15 +75,7 @@ pub(crate) async fn login(credentials: Value) -> Result<Value> {
         return Err("DEVICE_UNAVAILABLE");
     }
     status(response.status())?;
-    let cookie = response
-        .headers()
-        .get(header::SET_COOKIE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.split(';').next())
-        .filter(|v| v.starts_with("JSESSIONID=") && v.len() > 11)
-        .ok_or("UNAVAILABLE")?;
-    let mut cookie = header::HeaderValue::from_str(cookie).map_err(|_| "UNAVAILABLE")?;
-    cookie.set_sensitive(true);
+    let cookie = Mutex::new(SessionCookie::login(response.headers())?);
     let data = read_json(response, 2048).await?;
     let name = data["username"].as_str().ok_or("UNAVAILABLE")?;
     let zone = data["zone"].as_str().ok_or("UNAVAILABLE")?;
@@ -94,7 +88,18 @@ pub(crate) async fn login(credentials: Value) -> Result<Value> {
 
 pub(crate) async fn tasks(call: TaskRequest) -> Result<Value> {
     let session = SESSION.read().await.clone().ok_or("UNAUTHENTICATED")?;
-    let result = send(&session, call).await;
+    // The first list request can invalidate the login cookie. Serialize each
+    // exchange, including cookie rotation, without blocking a different login.
+    let mut cookie = session.cookie.lock().await;
+    if !SESSION
+        .read()
+        .await
+        .as_ref()
+        .is_some_and(|active| Arc::ptr_eq(active, &session))
+    {
+        return Err("UNAUTHENTICATED");
+    }
+    let result = session.send(&mut cookie, call).await;
     let mut current = SESSION.write().await;
     session.finish(&mut current, result)
 }
@@ -114,23 +119,18 @@ impl Session {
         }
         result
     }
-}
 
-async fn send(session: &Session, call: TaskRequest) -> Result<Value> {
-    let response = call
-        .request(&session.client)
-        .header(header::COOKIE, session.cookie.clone())
-        .send()
-        .await
-        .map_err(|_| "UNAVAILABLE")?;
-    status(response.status())?;
-    let limit = if matches!(call, TaskRequest::List(_)) {
-        128 * 1024
-    } else {
-        4096
-    };
-    call.response(read_json(response, limit).await?)
-        .ok_or("UNAVAILABLE")
+    async fn send(&self, cookie: &mut SessionCookie, call: TaskRequest) -> Result<Value> {
+        let response = cookie.send(call.request(&self.client)).await?;
+        status(response.status())?;
+        let limit = if matches!(call, TaskRequest::List(_)) {
+            128 * 1024
+        } else {
+            4096
+        };
+        call.response(read_json(response, limit).await?)
+            .ok_or("UNAVAILABLE")
+    }
 }
 
 #[cfg(test)]
@@ -138,16 +138,21 @@ mod tests {
     use serde_json::{json, Value};
 
     #[test]
-    fn late_replies_cannot_replace_or_clear_a_new_login() {
+    fn late_replies_cannot_replace_or_clear_a_new_login() -> super::Result<()> {
         use super::{Arc, Client, Session};
-        let session = || {
-            Arc::new(Session {
+        let session = || -> super::Result<Arc<Session>> {
+            let mut headers = reqwest::header::HeaderMap::new();
+            headers.insert(
+                reqwest::header::SET_COOKIE,
+                reqwest::header::HeaderValue::from_static("JSESSIONID=fixture"),
+            );
+            Ok(Arc::new(Session {
                 client: Client::new(),
-                cookie: reqwest::header::HeaderValue::from_static("JSESSIONID=fixture"),
-            })
+                cookie: super::Mutex::new(super::SessionCookie::login(&headers)?),
+            }))
         };
-        let old = session();
-        let fresh = session();
+        let old = session()?;
+        let fresh = session()?;
         let mut active = Some(fresh.clone());
         assert_eq!(
             old.finish(&mut active, Ok(json!({"items":[]}))),
@@ -165,6 +170,7 @@ mod tests {
             Err("UNAUTHENTICATED")
         );
         assert!(active.is_none());
+        Ok(())
     }
 
     #[test]
