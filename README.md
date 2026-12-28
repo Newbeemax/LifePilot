@@ -20,6 +20,34 @@ The planned EXE installer will provide the required runtimes. LifePilot will cre
 | [ai-service](ai-service/) | Optional FastAPI service with an internal health endpoint | 可选的内部 AI 服务 |
 | [contracts/v1](contracts/v1/) | Shared schemas, transport constraints and examples | 跨服务契约及样例 |
 
+## Technical documentation / 技术文档
+
+The diagram shows how the desktop preview handles sign-in, tasks and daily plans.
+
+当前预览版通过以下路径处理登录、任务和每日计划。
+
+~~~mermaid
+flowchart LR
+    UI["React · TypeScript"] -->|IPC| Host["Tauri · Rust"]
+    Host -->|Local HTTP| API["Java 21 · Spring Boot"]
+    API -->|MyBatis| DB[(MySQL 8.4)]
+~~~
+
+The v0.1 documents capture the original design. The desktop host now calls Java over HTTP, although early diagrams show this connection as planned. See the [current contracts](contracts/v1/) and [database schema](db/) for implementation details.
+
+v0.1 文档记录初始设计。早期图中标为预留的桌面宿主与 Java 之间的 HTTP 调用现已接通。现行实现可查阅[接口契约](contracts/v1/)和[数据库结构](db/)。
+
+| Topic / 主题 | English | 中文 |
+|---|---|---|
+| Domain model and task lifecycle / 领域模型与任务生命周期 | [Markdown](docs/LifePilot-Domain-v0.1_EN.md) · [Word](docs/LifePilot-Domain-v0.1_EN.docx) | [Markdown](docs/LifePilot-Domain-v0.1_CH.md) · [Word](docs/LifePilot-Domain-v0.1_CH.docx) |
+| Service contracts / 服务接口契约 | [Markdown](docs/LifePilot-Contracts-v0.1_EN.md) · [Word](docs/LifePilot-Contracts-v0.1_EN.docx) | [Markdown](docs/LifePilot-Contracts-v0.1_CH.md) · [Word](docs/LifePilot-Contracts-v0.1_CH.docx) |
+| React and TypeScript / 前端规范 | [Markdown](docs/LifePilot-Frontend-Standards-v0.1_EN.md) · [Word](docs/LifePilot-Frontend-Standards-v0.1_EN.docx) | [Markdown](docs/LifePilot-Frontend-Standards-v0.1_CH.md) · [Word](docs/LifePilot-Frontend-Standards-v0.1_CH.docx) |
+| Tauri and Rust / 桌面宿主规范 | [Markdown](docs/LifePilot-Host-Standards-v0.1_EN.md) · [Word](docs/LifePilot-Host-Standards-v0.1_EN.docx) | [Markdown](docs/LifePilot-Host-Standards-v0.1_CH.md) · [Word](docs/LifePilot-Host-Standards-v0.1_CH.docx) |
+| Java and Spring Boot / 后端规范 | [Markdown](docs/LifePilot-Java-Standards-v0.1_EN.md) · [Word](docs/LifePilot-Java-Standards-v0.1_EN.docx) | [Markdown](docs/LifePilot-Java-Standards-v0.1_CH.md) · [Word](docs/LifePilot-Java-Standards-v0.1_CH.docx) |
+| AI service / AI 服务规范 | [Markdown](docs/LifePilot-AI-Standards-v0.1_EN.md) · [Word](docs/LifePilot-AI-Standards-v0.1_EN.docx) | [Markdown](docs/LifePilot-AI-Standards-v0.1_CH.md) · [Word](docs/LifePilot-AI-Standards-v0.1_CH.docx) |
+| MySQL schema and transactions / 数据库设计与事务 | [Markdown](docs/LifePilot-MySQL-v0.1_EN.md) · [Word](docs/LifePilot-MySQL-v0.1_EN.docx) | [Markdown](docs/LifePilot-MySQL-v0.1_CH.md) · [Word](docs/LifePilot-MySQL-v0.1_CH.docx) |
+| Table relationships and fields / 表关系与字段字典 | [Markdown](docs/LifePilot-Tables-v0.1_EN.md) · [Word](docs/LifePilot-Tables-v0.1_EN.docx) | [Markdown](docs/LifePilot-Tables-v0.1_CH.md) · [Word](docs/LifePilot-Tables-v0.1_CH.docx) |
+
 ## Developer setup / 开发环境
 
 Run the commands from the project root in PowerShell 7 on Windows. The web preview needs Node.js 24 and npm. The desktop window also requires Rust stable, native build tools and WebView2. The backend uses Docker Desktop in Linux container mode.
