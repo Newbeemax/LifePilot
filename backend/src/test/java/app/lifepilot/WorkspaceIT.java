@@ -1,0 +1,513 @@
+package app.lifepilot;
+
+import static app.lifepilot.domain.workspace.VerifiedAccount.Verification.*;
+import static org.assertj.core.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import app.lifepilot.application.plan.PlanUseCase;
+import app.lifepilot.application.task.TaskUseCase;
+import app.lifepilot.application.workspace.WorkspaceUseCase;
+import app.lifepilot.domain.workspace.VerifiedAccount;
+import app.lifepilot.domain.workspace.Workspace;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.crypto.password.Pbkdf2PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.mysql.MySQLContainer;
+
+@Testcontainers
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@ExtendWith(OutputCaptureExtension.class)
+class WorkspaceIT {
+    @Container
+    static final MySQLContainer mysql = new MySQLContainer("mysql:8.4").withDatabaseName("workspace_fixture");
+
+    static final VerifiedAccount OWNER = new VerifiedAccount("PRIVATE_FIXTURE_甲", ONLINE);
+    static final VerifiedAccount RETURNING = new VerifiedAccount(OWNER.subject(), OFFLINE);
+    static final VerifiedAccount OTHER = new VerifiedAccount("private_fixture_甲", ONLINE);
+    static final ZoneId MELBOURNE = ZoneId.of("Australia/Melbourne");
+    static final ZoneId UTC = ZoneId.of("UTC");
+
+    @TestConfiguration
+    static class FixedTime {
+        @Bean
+        @Primary
+        Clock testClock() {
+            // Already the next day in Melbourne, during daylight saving.
+            return Clock.fixed(Instant.parse("2026-12-01T13:05:00Z"), ZoneOffset.UTC);
+        }
+    }
+
+    static final String DEVICE = UUID.randomUUID().toString();
+    static final String PASSWORD = UUID.randomUUID().toString();
+
+    @DynamicPropertySource
+    static void settings(DynamicPropertyRegistry props) throws Exception {
+        var digest =
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(DEVICE.getBytes()));
+        var encoder = new Pbkdf2PasswordEncoder(
+                "", 16, 600000, Pbkdf2PasswordEncoder.SecretKeyFactoryAlgorithm.PBKDF2WithHmacSHA256);
+        String config = "fixture|Australia/Melbourne|" + encoder.encode(PASSWORD);
+        props.add("lifepilot.local-login", () -> config);
+        props.add("lifepilot.token-sha256", () -> digest);
+        props.add("spring.datasource.url", mysql::getJdbcUrl);
+        props.add("spring.datasource.username", mysql::getUsername);
+        props.add("spring.datasource.password", mysql::getPassword);
+    }
+
+    @BeforeAll
+    static void migrate() {
+        Flyway.configure()
+                .dataSource(mysql.getJdbcUrl(), mysql.getUsername(), mysql.getPassword())
+                .locations("filesystem:" + Path.of("../db").toAbsolutePath().normalize())
+                .cleanDisabled(true)
+                .load()
+                .migrate();
+    }
+
+    @Autowired
+    WorkspaceUseCase workspaces;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @BeforeEach
+    void emptyFixture() {
+        assertThat(jdbc.queryForObject("SELECT DATABASE()", String.class)).isEqualTo("workspace_fixture");
+        jdbc.update("DELETE FROM intervention");
+        jdbc.update("DELETE FROM outcome");
+        jdbc.update("DELETE FROM task_session");
+        jdbc.update("DELETE FROM plan_item");
+        jdbc.update("DELETE FROM daily_plan");
+        jdbc.update("DELETE FROM task");
+        jdbc.update("DELETE FROM consent");
+        jdbc.update("DELETE FROM goal");
+        jdbc.update("DELETE FROM local_profile");
+    }
+
+    @Test
+    void onlineFirstOpenAndOfflineReopenPreserveExistingSettings() {
+        assertThat(workspaces.open(OWNER, MELBOURNE)).isEqualTo(new Workspace(MELBOURNE, true, true));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM consent", Integer.class))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM activity_event", Integer.class))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT last_prompt_day FROM local_profile", LocalDate.class))
+                .isNull();
+        jdbc.update("UPDATE local_profile SET preferences = JSON_OBJECT('initiative','L0','custom',42)");
+        assertThat(workspaces.open(RETURNING, UTC)).isEqualTo(new Workspace(MELBOURNE, true, false));
+        assertThat(workspaces.open(OWNER, UTC)).isEqualTo(new Workspace(MELBOURNE, true, false));
+        assertThat(workspaces.claimDailyPrompt(OWNER)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT preferences ->> '$.custom' FROM local_profile", String.class))
+                .isEqualTo("42");
+        assertThat(jdbc.queryForObject("SELECT last_prompt_day FROM local_profile", LocalDate.class))
+                .isNull();
+    }
+
+    @Test
+    void cannotProvisionOfflineOrConsumePromptBeforeBinding() {
+        assertThatThrownBy(() -> workspaces.open(RETURNING, UTC)).isInstanceOf(WorkspaceUseCase.AccessDenied.class);
+        assertThatThrownBy(() -> workspaces.claimDailyPrompt(OWNER)).isInstanceOf(WorkspaceUseCase.AccessDenied.class);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM local_profile", Integer.class))
+                .isZero();
+    }
+
+    @Test
+    void differentAccountCannotReadReplaceOrPrompt(CapturedOutput logs) {
+        workspaces.open(OWNER, MELBOURNE);
+        for (var other : new VerifiedAccount[] {OTHER, new VerifiedAccount(OTHER.subject(), OFFLINE)}) {
+            assertThatThrownBy(() -> workspaces.open(other, UTC))
+                    .isInstanceOf(WorkspaceUseCase.AccessDenied.class)
+                    .hasNoCause()
+                    .hasMessageNotContaining(OWNER.subject())
+                    .hasMessageNotContaining(other.subject());
+            assertThatThrownBy(() -> workspaces.claimDailyPrompt(other))
+                    .isInstanceOf(WorkspaceUseCase.AccessDenied.class);
+        }
+        assertThat(workspaces.open(RETURNING, UTC).zone()).isEqualTo(MELBOURNE);
+        assertThat(workspaces.claimDailyPrompt(RETURNING)).isTrue();
+        assertThat(logs.getAll()).doesNotContain(OWNER.subject(), OTHER.subject());
+    }
+
+    @Test
+    void orphanedDataRollsBackTheNewProfile() {
+        jdbc.update("INSERT INTO goal(title) VALUES (?)", "original");
+        assertThatThrownBy(() -> workspaces.open(OWNER, UTC)).isInstanceOf(WorkspaceUseCase.AccessDenied.class);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM local_profile", Integer.class))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT title FROM goal", String.class)).isEqualTo("original");
+    }
+
+    @Test
+    void dailyClaimUsesSavedZoneAndNeverMovesBackwards() {
+        workspaces.open(OWNER, MELBOURNE);
+        jdbc.update("UPDATE local_profile SET last_prompt_day='2026-12-01'");
+        assertThat(workspaces.claimDailyPrompt(OWNER)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT last_prompt_day FROM local_profile", LocalDate.class))
+                .isEqualTo(LocalDate.of(2026, 12, 2));
+        workspaces.open(RETURNING, UTC);
+        assertThat(workspaces.claimDailyPrompt(RETURNING)).isFalse();
+        jdbc.update("UPDATE local_profile SET last_prompt_day='2026-12-03'");
+        assertThat(workspaces.claimDailyPrompt(OWNER)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT last_prompt_day FROM local_profile", LocalDate.class))
+                .isEqualTo(LocalDate.of(2026, 12, 3));
+    }
+
+    @Test
+    void concurrentFirstOpenForSameAccountIsIdempotent() throws Exception {
+        assertThat(race(() -> attemptOpen(OWNER), () -> attemptOpen(OWNER))).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM local_profile", Integer.class))
+                .isOne();
+        assertThat(race(() -> workspaces.claimDailyPrompt(OWNER), () -> workspaces.claimDailyPrompt(RETURNING)))
+                .isOne();
+    }
+
+    @Test
+    void competingAccountsCannotBothBindTheSameSchema() throws Exception {
+        assertThat(race(() -> attemptOpen(OWNER), () -> attemptOpen(OTHER))).isOne();
+        assertThat(attemptOpen(OWNER)).isNotEqualTo(attemptOpen(OTHER));
+    }
+
+    @Test
+    void reconnectKeepsTheBindingAndDoesNotResetTodaysPrompt() throws Exception {
+        workspaces.open(OWNER, MELBOURNE);
+        assertThat(workspaces.claimDailyPrompt(OWNER)).isTrue();
+        Long firstConnection = jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class);
+        jdbc.getDataSource()
+                .unwrap(com.zaxxer.hikari.HikariDataSource.class)
+                .getHikariPoolMXBean()
+                .softEvictConnections();
+        assertThat(jdbc.queryForObject("SELECT CONNECTION_ID()", Long.class)).isNotEqualTo(firstConnection);
+        assertThat(workspaces.open(RETURNING, UTC).zone()).isEqualTo(MELBOURNE);
+        assertThat(workspaces.claimDailyPrompt(RETURNING)).isFalse();
+        assertThatThrownBy(() -> workspaces.open(OTHER, UTC)).isInstanceOf(WorkspaceUseCase.AccessDenied.class);
+    }
+
+    @Test
+    void missingOrUnsupportedPreferencesNeverTriggerAPrompt() {
+        workspaces.open(OWNER, UTC);
+        for (String json : new String[] {"{}", "{\"initiative\":true}", "{\"initiative\":\"unknown\"}"}) {
+            jdbc.update("UPDATE local_profile SET preferences = ?", json);
+            assertThat(workspaces.open(RETURNING, MELBOURNE).dailyPromptEnabled())
+                    .isFalse();
+            assertThat(workspaces.claimDailyPrompt(RETURNING)).isFalse();
+        }
+        assertThat(jdbc.queryForObject("SELECT last_prompt_day FROM local_profile", LocalDate.class))
+                .isNull();
+    }
+
+    @Test
+    void savedConsentWithoutAnOwnerIsNeverAssignedToANewIdentity() {
+        jdbc.update("INSERT INTO consent(scope,enabled,changed_at) VALUES ('foreground',TRUE,UTC_TIMESTAMP(3))");
+        assertThatThrownBy(() -> workspaces.open(OWNER, UTC)).isInstanceOf(WorkspaceUseCase.AccessDenied.class);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM local_profile", Integer.class))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT enabled FROM consent WHERE scope='foreground'", Boolean.class))
+                .isTrue();
+    }
+
+    @Autowired
+    MockMvc http;
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder login(
+            String name, String password) {
+        return post("/api/v1/sessions")
+                .header("Authorization", "Bearer " + DEVICE)
+                .contentType("application/json")
+                .content("{\"username\":\"" + name + "\",\"password\":\"" + password + "\"}");
+    }
+
+    @Test
+    void loginRequiresBothCredentialsAndKeepsPrivateDetailsOutOfResponses(CapturedOutput logs) throws Exception {
+        http.perform(post("/api/v1/sessions")).andExpect(status().isUnauthorized());
+        http.perform(login("fixture", "wrong"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        http.perform(login("other", PASSWORD)).andExpect(status().isUnauthorized());
+        http.perform(login("fixture", " ")).andExpect(status().isUnprocessableEntity());
+        http.perform(login("fixture", PASSWORD)
+                        .content("{\"username\":\"fixture\",\"password\":\"test\",\"subject\":\"other\"}"))
+                .andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM local_profile", Integer.class))
+                .isZero();
+        var result = http.perform(login("fixture", PASSWORD))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("fixture"))
+                .andExpect(jsonPath("$.zone").value("Australia/Melbourne"))
+                .andExpect(jsonPath("$.account").doesNotExist())
+                .andReturn();
+        var session = result.getRequest().getSession(false);
+        assertThat(session).isNotNull();
+        assertThat(session.getAttribute("verifiedAccount")).isEqualTo(new VerifiedAccount("local:fixture", LOCAL));
+        assertThat(result.getResponse().getContentAsString()).doesNotContain(DEVICE, PASSWORD, session.getId());
+        assertThat(logs.getAll()).doesNotContain(DEVICE, PASSWORD);
+    }
+
+    @Test
+    void loginCannotTakeOverExistingProfile() throws Exception {
+        workspaces.open(OWNER, UTC);
+        http.perform(login("fixture", PASSWORD)).andExpect(status().isForbidden());
+        assertThat(workspaces.open(RETURNING, MELBOURNE).zone()).isEqualTo(UTC);
+    }
+
+    // Reuse the authenticated MySQL fixture so ownership and task writes exercise the same transaction boundary.
+    @Nested
+    class TaskOperations {
+        static final String PATH = "/api/v1/tasks";
+
+        @Autowired
+        TaskUseCase tasks;
+
+        final TaskUseCase.Actor owner = new TaskUseCase.Actor(OWNER);
+
+        @Test
+        void requiresBothSessionAndDeviceAndRejectsAnUnrelatedOwner() throws Exception {
+            http.perform(get(PATH).header("Authorization", "Bearer " + DEVICE)).andExpect(status().isUnauthorized());
+            var session = (MockHttpSession) http.perform(login("fixture", PASSWORD))
+                    .andExpect(status().isOk())
+                    .andReturn()
+                    .getRequest()
+                    .getSession(false);
+            http.perform(get(PATH).session(session)).andExpect(status().isUnauthorized());
+            String body = "{\"title\":\"draft\",\"requestKey\":\"" + UUID.randomUUID() + "\"}";
+            http.perform(post(PATH)
+                            .session(session)
+                            .header("Authorization", "Bearer " + DEVICE)
+                            .contentType("application/json")
+                            .content(body))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.id").isString())
+                    .andExpect(jsonPath("$.state").value("pending"));
+            http.perform(post(PATH)
+                            .session(session)
+                            .header("Authorization", "Bearer " + DEVICE)
+                            .contentType("application/json")
+                            .content(body))
+                    .andExpect(status().isOk());
+            http.perform(get(PATH).session(session).header("Authorization", "Bearer " + DEVICE))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items.length()").value(1));
+            session.setAttribute("verifiedAccount", OTHER);
+            http.perform(get(PATH).session(session).header("Authorization", "Bearer " + DEVICE))
+                    .andExpect(status().isForbidden());
+        }
+
+        @Test
+        void concurrentRetriesOnlyInsertOnceAndCannotOverwriteAnEdit() throws Exception {
+            workspaces.open(OWNER, MELBOURNE);
+            var key = UUID.randomUUID();
+            Callable<Boolean> create =
+                    () -> tasks.create(owner, key, "draft", null, null).created();
+            assertThat(race(create, create)).isEqualTo(1);
+            var page = tasks.list(owner, null);
+            assertThat(page.items()).hasSize(1);
+            var id = Long.parseLong(page.items().getFirst().id());
+            var due = Instant.parse("2026-12-02T11:00:00.123Z");
+            var updated = tasks.edit(owner, id, "pending", " revised ", 1, due);
+            assertThat(updated.suggested()).isEqualTo(3);
+            assertThat(updated.title()).isEqualTo("revised");
+            assertThatThrownBy(create::call).isInstanceOf(TaskUseCase.Conflict.class);
+            assertThat(tasks.list(owner, null).items()).containsExactly(updated);
+        }
+
+        @Test
+        void serializesCompetingStartsAndRecordsOnlyExplicitResults() throws Exception {
+            workspaces.open(OWNER, UTC);
+            var id = Long.parseLong(tasks.create(owner, UUID.randomUUID(), "draft", null, null)
+                    .task()
+                    .id());
+            jdbc.update(
+                    "INSERT INTO intervention(task_id,kind,status,due_at) VALUES (?, 'check', 'queued', UTC_TIMESTAMP(3))",
+                    id);
+            Callable<Boolean> start = () -> {
+                try {
+                    tasks.transition(owner, id, "pending", "active", null);
+                    return true;
+                } catch (TaskUseCase.Conflict conflict) {
+                    return false;
+                }
+            };
+            assertThat(race(start, start)).isEqualTo(1);
+            tasks.transition(owner, id, "active", "paused", null);
+            tasks.transition(owner, id, "paused", "active", null);
+            tasks.transition(owner, id, "active", "partial", " progress ");
+            tasks.transition(owner, id, "partial", "completed", null);
+            assertThatThrownBy(() -> tasks.edit(owner, id, "completed", "changed", null, null))
+                    .isInstanceOf(TaskUseCase.Conflict.class);
+            tasks.transition(owner, id, "completed", "pending", null);
+            tasks.transition(owner, id, "pending", "cancelled", null);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM task_session WHERE end_at IS NOT NULL", Integer.class))
+                    .isEqualTo(2);
+            assertThat(jdbc.queryForList("SELECT decision FROM outcome ORDER BY id", String.class))
+                    .containsExactly("partial", "completed", "reopened", "cancelled");
+            assertThat(jdbc.queryForObject("SELECT note FROM outcome WHERE decision='partial'", String.class))
+                    .isEqualTo("progress");
+            assertThat(jdbc.queryForObject("SELECT status FROM intervention", String.class))
+                    .isEqualTo("withdrawn");
+        }
+
+        @Test
+        void failedTimerWriteRollsBackTheStateChange() {
+            workspaces.open(OWNER, UTC);
+            var id = Long.parseLong(tasks.create(owner, UUID.randomUUID(), "draft", null, null)
+                    .task()
+                    .id());
+            // An existing open timer violates the unique running_id constraint on the second write.
+            jdbc.update("INSERT INTO task_session(task_id,start_at) VALUES (?,UTC_TIMESTAMP(3))", id);
+            assertThatThrownBy(() -> tasks.transition(owner, id, "pending", "active", null))
+                    .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+            assertThat(tasks.list(owner, null).items().getFirst().state()).isEqualTo("pending");
+        }
+
+        @Test
+        void cursorIsExclusiveEvenAfterAnotherInsert() {
+            workspaces.open(OWNER, UTC);
+            for (int i = 0; i < 51; i++)
+                jdbc.update("INSERT INTO task(request_key,title) VALUES (UUID_TO_BIN(UUID()),?)", "entry" + i);
+            var first = tasks.list(owner, null);
+            assertThat(first.items()).hasSize(50);
+            assertThat(first.nextCursor()).isEqualTo(first.items().getLast().id());
+            tasks.create(owner, UUID.randomUUID(), "newest", null, null);
+            var rest = tasks.list(owner, Long.valueOf(first.nextCursor()));
+            assertThat(rest.items()).extracting(TaskUseCase.Result::title).containsExactly("entry0");
+            assertThat(rest.nextCursor()).isNull();
+        }
+    }
+
+    @Nested
+    class PlanOperations {
+        @Autowired
+        PlanUseCase plans;
+
+        @Autowired
+        TaskUseCase tasks;
+
+        final TaskUseCase.Actor owner = new TaskUseCase.Actor(OWNER);
+        final String monday = "2027-01-04", tuesday = "2027-01-05";
+        PlanUseCase.Item entry;
+        PlanUseCase.Item anytime;
+
+        @BeforeEach
+        void prepare() {
+            workspaces.open(OWNER, MELBOURNE);
+            var id = tasks.create(owner, UUID.randomUUID(), "draft", null, null)
+                    .task()
+                    .id();
+            entry = new PlanUseCase.Item(id, "09:00", "10:00", false);
+            anytime = new PlanUseCase.Item(id, null, null, false);
+        }
+
+        @Test
+        void rejectsUnverifiedAndUnrelatedRequests() throws Exception {
+            http.perform(get("/api/v1/plans/" + monday).header("Authorization", "Bearer " + DEVICE))
+                    .andExpect(status().isUnauthorized());
+            assertThatThrownBy(() -> plans.load(new TaskUseCase.Actor(OTHER), monday))
+                    .isInstanceOf(WorkspaceUseCase.AccessDenied.class);
+        }
+
+        @Test
+        void storesUtcWhileKeepingOrderedAndRepeatedOccurrences() {
+            var input = new PlanUseCase.Day(monday, 0, List.of(entry, anytime));
+            var result = plans.confirm(owner, List.of(input)).getFirst();
+            assertThat(result.revision()).isEqualTo(1);
+            assertThat(plans.load(owner, monday)).isEqualTo(result);
+            assertThat(result.items()).containsExactly(entry, anytime);
+            assertThat(jdbc.queryForObject(
+                            "SELECT start_at FROM plan_item WHERE position_no=1", java.time.LocalDateTime.class))
+                    .isEqualTo(java.time.LocalDateTime.parse("2027-01-03T22:00:00"));
+            assertThat(plans.confirm(owner, List.of(result)).getFirst().revision())
+                    .isEqualTo(1);
+            assertThatThrownBy(() -> plans.confirm(owner, List.of(input))).isInstanceOf(PlanUseCase.StalePlan.class);
+        }
+
+        @Test
+        void checksBothVersionsBeforeMovingAndKeepsHistory() {
+            plans.confirm(owner, List.of(new PlanUseCase.Day(monday, 0, List.of(entry))));
+            var clear = new PlanUseCase.Day(monday, 1, List.of());
+            var stale = new PlanUseCase.Day(tuesday, 1, List.of(anytime));
+            assertThatThrownBy(() -> plans.confirm(owner, List.of(clear, stale)))
+                    .isInstanceOf(PlanUseCase.StalePlan.class);
+            assertThat(plans.load(owner, monday).items()).containsExactly(entry);
+            plans.confirm(owner, List.of(clear, new PlanUseCase.Day(tuesday, 0, List.of(anytime))));
+            assertThat(plans.load(owner, monday).items()).isEmpty();
+            assertThat(plans.load(owner, tuesday).items()).containsExactly(anytime);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM daily_plan", Integer.class))
+                    .isEqualTo(3);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM plan_item", Integer.class))
+                    .isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT state FROM task", String.class))
+                    .isEqualTo("pending");
+        }
+
+        @Test
+        void rejectsOverlapAndClosedAdditionsWithoutInsertingARevision() {
+            var collision = new PlanUseCase.Day(monday, 0, List.of(entry, entry));
+            assertThatThrownBy(() -> plans.confirm(owner, List.of(collision)))
+                    .isInstanceOf(PlanUseCase.InvalidPlan.class);
+            tasks.transition(owner, Long.parseLong(entry.taskId()), "pending", "completed", null);
+            assertThatThrownBy(() -> plans.confirm(owner, List.of(new PlanUseCase.Day(monday, 0, List.of(entry)))))
+                    .isInstanceOf(PlanUseCase.StalePlan.class);
+            assertThat(plans.load(owner, monday).revision()).isZero();
+        }
+    }
+
+    private boolean attemptOpen(VerifiedAccount account) {
+        try {
+            workspaces.open(account, UTC);
+            return true;
+        } catch (WorkspaceUseCase.AccessDenied denied) {
+            return false;
+        }
+    }
+
+    private static int race(Callable<Boolean> left, Callable<Boolean> right) throws Exception {
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var a = pool.submit(() -> {
+                barrier.await(5, TimeUnit.SECONDS);
+                return left.call();
+            });
+            var b = pool.submit(() -> {
+                barrier.await(5, TimeUnit.SECONDS);
+                return right.call();
+            });
+            return (a.get(15, TimeUnit.SECONDS) ? 1 : 0) + (b.get(15, TimeUnit.SECONDS) ? 1 : 0);
+        }
+    }
+}

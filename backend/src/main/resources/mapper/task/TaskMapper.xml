@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="app.lifepilot.adapters.mysql.task.TaskMapper">
+    <resultMap id="task" type="app.lifepilot.adapters.mysql.task.TaskRow">
+        <constructor>
+            <idArg column="id" javaType="_long"/>
+            <arg column="title" javaType="string"/>
+            <arg column="state" javaType="string"/>
+            <arg column="manual" javaType="integer"/>
+            <arg column="due_at" javaType="java.time.LocalDateTime"/>
+        </constructor>
+    </resultMap>
+    <sql id="fields">id, title, state, manual, due_at</sql>
+    <select id="list" resultMap="task">
+        SELECT <include refid="fields"/> FROM task
+        <if test="before != null">WHERE id &lt; #{before}</if>
+        ORDER BY id DESC LIMIT #{limit}
+    </select>
+    <select id="byKey" resultMap="task">
+        SELECT <include refid="fields"/> FROM task WHERE request_key = UUID_TO_BIN(#{key})
+    </select>
+    <select id="lock" resultMap="task" useCache="false">
+        SELECT <include refid="fields"/> FROM task WHERE id = #{id} FOR UPDATE
+    </select>
+    <insert id="insert">
+        INSERT INTO task (request_key, title, manual, due_at, suggested, created_at)
+        VALUES (UUID_TO_BIN(#{key}), #{title}, #{priority,jdbcType=TINYINT}, #{due,jdbcType=TIMESTAMP}, #{suggested}, #{at})
+    </insert>
+    <update id="edit">
+        UPDATE task SET title = #{title}, manual = #{priority,jdbcType=TINYINT},
+            due_at = #{due,jdbcType=TIMESTAMP}, suggested = #{suggested}
+        WHERE id = #{id}
+    </update>
+    <update id="changeState">
+        UPDATE task SET state = #{to} WHERE id = #{id} AND state = #{from}
+    </update>
+    <insert id="startSession">
+        INSERT INTO task_session(task_id, start_at) VALUES (#{id}, #{at})
+    </insert>
+    <update id="closeSession">
+        UPDATE task_session SET end_at = GREATEST(start_at, #{at}) WHERE running_id = #{id}
+    </update>
+    <insert id="recordOutcome">
+        INSERT INTO outcome(task_id, decision, note, decided_at)
+        VALUES (#{id}, #{decision}, #{note,jdbcType=VARCHAR}, #{at})
+    </insert>
+    <update id="withdraw">
+        UPDATE intervention SET status = 'withdrawn' WHERE task_id = #{id} AND status = 'queued'
+    </update>
+</mapper>

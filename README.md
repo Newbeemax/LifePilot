@@ -1,1 +1,51 @@
 # LifePilot
+
+LifePilot is a local-first Windows desktop app for managing tasks and planning each day. The development preview supports local sign-in, task progress and outcomes, daily scheduling, cross-day moves and a Chinese or English interface.
+
+LifePilot 是一款本地优先的 Windows 桌面执行助手。开发预览版支持本机登录、任务执行与成果记录、每日排程、跨日改期和中英文切换。
+
+## Windows release target / Windows 成品目标
+
+The planned EXE installer will provide the required runtimes. LifePilot will create, start and upgrade local storage automatically. Users will be able to export a single encrypted, compressed archive and import it on a new PC through the app. These features are pending. The current debug executable still requires the development services described below.
+
+正式版计划通过 EXE 安装程序提供所需运行组件，由应用自动创建、启动和升级本地资料库。用户可在界面中导出一个加密压缩包，在新电脑上导入，无需部署数据库。以上是发布目标，当前调试程序仍依赖下方开发环境。
+
+## Components / 工程结构
+
+| Directory | Role | 职责 |
+|---|---|---|
+| [desktop](desktop/) | React and TypeScript interface with a Tauri and Rust host | 桌面界面与宿主 |
+| [backend](backend/) | Java 21 and Spring Boot service for sign-in, tasks and daily plans | 登录、任务与计划服务 |
+| [db](db/) | MySQL 8.4 schema and Flyway migration | 数据库结构与版本迁移 |
+| [ai-service](ai-service/) | Optional FastAPI service with an internal health endpoint | 可选的内部 AI 服务 |
+| [contracts/v1](contracts/v1/) | Shared schemas, transport constraints and examples | 跨服务契约及样例 |
+
+## Developer setup / 开发环境
+
+Run the commands from the project root in PowerShell 7 on Windows. The web preview needs Node.js 24 and npm. The desktop window also requires Rust stable, native build tools and WebView2. The backend uses Docker Desktop in Linux container mode.
+
+在 Windows 项目根目录通过 PowerShell 7 运行。网页预览依赖 Node.js 24 和 npm。桌面窗口还需 Rust stable、原生构建工具及 WebView2。后端使用 Docker Desktop 的 Linux 容器模式。
+
+| Command | Purpose / 用途 |
+|---|---|
+| `./Start-Desktop.ps1 web` | Preview the interface in a browser / 浏览器预览 |
+| `./Start-Desktop.ps1` | Launch the desktop application / 启动桌面应用 |
+| `./Start-Backend.ps1` | Start MySQL and Java / 启动数据库和后端 |
+| `./Start-Backend.ps1 -WithAI` | Include the optional AI service / 同时启动可选 AI 服务 |
+| `docker compose --profile ai stop` | Stop services and retain the data volume / 停止服务并保留数据卷 |
+
+Start the backend before signing in through the desktop app. On first setup, choose a local password for the admin account in PowerShell. The browser preview cannot sign in. It does not collect application activity. The optional service does not expose a model inference endpoint. The database launcher creates credentials under `.local/` on first use. Keep that directory private and preserve the credentials for the existing data volume.
+
+开发版登录前需先启动后端，首次配置在 PowerShell 中设置本机密码。浏览器预览无法登录，当前不采集应用活动。可选服务尚未开放模型推理接口。首次启动数据库时，脚本会在 `.local/` 下生成凭据。请妥善保存与当前数据卷配套的凭据，避免将该目录对外共享。
+
+## Verification / 验证
+
+Use Git and Python 3.11 or later for repository checks. The full suite requires the toolchains above and Docker access. Run it only in a trusted checkout.
+
+仓库检查依赖 Git 和 Python 3.11 及以上版本。完整验证依赖上述工具链及 Docker，仅在可信工作区运行。
+
+```powershell
+python tools/check_repo.py
+python -m unittest discover -s tools -p test_git_checks.py
+./Test-Contracts.ps1
+```

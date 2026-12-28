@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+if command -v python >/dev/null 2>&1; then
+    exec python tools/check_repo.py --message-file "$1"
+fi
+exec python3 tools/check_repo.py --message-file "$1"

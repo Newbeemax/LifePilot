@@ -1,0 +1,262 @@
+@import "tailwindcss" source(none);
+@source "./";
+@source "../index.html";
+
+@theme {
+  --color-canvas: #f5f8f7;
+  --color-ink: #153b44;
+  --color-muted: #45726e;
+  --color-brand: #096d68;
+  --color-accent: #95e5cb;
+}
+
+body {
+  margin: 0;
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  background: var(--color-canvas);
+}
+.login-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 44% 56%;
+  color: var(--color-ink);
+  background: white;
+}
+.scenery {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #d1eee9;
+}
+.landscape {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  z-index: -1;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  position: absolute;
+  left: 9%;
+  top: 7%;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.8px;
+}
+.brand svg {
+  width: 39px;
+  height: 39px;
+  margin: 0;
+}
+.version {
+  position: absolute;
+  bottom: 4.5%;
+  left: 9%;
+  font-weight: 600;
+  color: #d6f3ea;
+  font-size: 10px;
+  letter-spacing: 2px;
+}
+.entry {
+  display: grid;
+  place-items: center;
+  padding: 36px 12%;
+}
+.panel {
+  width: min(100%, 340px);
+  overflow-wrap: anywhere;
+}
+.panel h2 {
+  font-weight: 650;
+  font-size: 30px;
+  letter-spacing: 0.2px;
+}
+.panel p,
+.zone {
+  color: #607978;
+  font-size: 14px;
+  margin: 6px 0 32px;
+}
+.panel label {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+  margin: 20px 0 8px;
+}
+.panel input,
+.submit {
+  width: 100%;
+  height: 46px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+.panel input {
+  border: 1px solid #cddbd9;
+  padding: 0 14px;
+  background: #fcfefd;
+}
+#password {
+  padding-right: 46px;
+}
+.panel input::placeholder {
+  color: #879b9a;
+}
+.panel :focus-visible {
+  outline: 3px solid #a4e2d6;
+  outline-offset: 2px;
+}
+.panel button {
+  cursor: pointer;
+}
+.eye {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  display: grid;
+  place-items: center;
+  height: 42px;
+  width: 42px;
+  color: #527772;
+  border-radius: 8px;
+}
+.submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 30px;
+  background: var(--color-brand);
+  color: white;
+  font-weight: 600;
+}
+.submit:hover {
+  background: #075955;
+}
+.submit:disabled {
+  opacity: 0.68;
+  cursor: wait;
+}
+.error {
+  font-size: 13px;
+  color: #a6402e;
+  margin-top: 12px;
+}
+.error + .submit {
+  margin-top: 14px;
+}
+@media (max-width: 680px), (max-height: 470px) {
+  .login-shell {
+    display: flex;
+    flex-direction: column;
+  }
+  .scenery {
+    min-height: 62px;
+    background: var(--color-canvas);
+  }
+  .landscape {
+    display: none;
+  }
+  .brand {
+    top: 12px;
+    left: 24px;
+    font-size: 19px;
+  }
+  .brand svg {
+    width: 34px;
+    height: 34px;
+  }
+  .version {
+    color: var(--color-muted);
+    bottom: 22px;
+    left: auto;
+    right: 24px;
+  }
+  .entry {
+    flex: 1;
+    padding: 24px;
+  }
+  .panel p {
+    margin-bottom: 14px;
+  }
+  .panel label {
+    margin-top: 14px;
+  }
+}
+
+/* Shared navigation and language control for both desktop workspaces. */
+.sign-heading,
+.workspace-nav,
+.language-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sign-heading {
+  justify-content: space-between;
+}
+.language-choice {
+  position: relative;
+}
+.language-choice small {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  min-width: 160px;
+  font-size: 11px;
+  color: #923d24;
+  background: white;
+  z-index: 2;
+}
+.language-choice button.language-toggle,
+.lp-work .language-choice button.language-toggle {
+  border: 1px solid #c8dfd9;
+  border-radius: 20px;
+  padding: 5px 11px;
+  min-height: 30px;
+  background: white;
+  color: #09675f;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.language-choice button.language-toggle:hover,
+.lp-work .language-choice button.language-toggle:hover {
+  background: #edf8f4;
+}
+.workspace-nav {
+  gap: 3px;
+  padding: 3px;
+  background: #edf6f2;
+  border-radius: 13px;
+}
+.lp-work .workspace-nav button {
+  font-size: 14px;
+  min-height: 31px;
+  color: #53726f;
+  padding: 0 17px;
+}
+.lp-work .workspace-nav [aria-pressed="true"] {
+  background: white;
+  color: #08665f;
+  box-shadow: 0 1px 4px #13554b20;
+}
+.lp-user b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 12vw;
+}
+@media (max-width: 690px) {
+  .lp-logo b,
+  .lp-user b,
+  .lp-head .lp-user span {
+    display: none;
+  }
+  .lp-work .workspace-nav button {
+    padding: 0 10px;
+  }
+}

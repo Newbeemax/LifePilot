@@ -1,0 +1,1 @@
+"""Internal, stateless inference service."""

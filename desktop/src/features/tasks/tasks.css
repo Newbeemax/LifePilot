@@ -1,0 +1,367 @@
+/* Task workspace styles stay scoped so the sign-in layout remains independent. */
+.lp-work {
+  --line: #d8e7e3;
+  --subtle: #547570;
+  min-height: 100vh;
+  background: linear-gradient(160deg, #e3f5ee 0%, #f6faf8 42%, #f5f8f7 100%);
+  color: var(--color-ink);
+  font-size: 14px;
+}
+.lp-work button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 6px;
+  padding: 0 12px;
+  min-height: 36px;
+  font-weight: 550;
+  border-radius: 10px;
+  color: var(--color-brand);
+  cursor: pointer;
+}
+.lp-work button:enabled:hover {
+  background: #e0f3ed;
+}
+.lp-work :focus-visible {
+  outline: 3px solid #72c4b2;
+  outline-offset: 2px;
+}
+.lp-work button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.lp-head,
+.lp-head > div,
+.lp-heading,
+.lp-tools,
+.lp-tools > div,
+.lp-row,
+.lp-line,
+.lp-meta,
+.lp-meta time,
+.lp-options:not([hidden]),
+.lp-choice,
+.lp-choice label {
+  display: flex;
+  align-items: center;
+}
+.lp-head,
+.lp-heading,
+.lp-tools {
+  justify-content: space-between;
+}
+.lp-head {
+  background: #ffffffc7;
+  border-bottom: 1px solid var(--line);
+  min-height: 60px;
+  padding: 0 clamp(22px, 5vw, 76px);
+  font-weight: 650;
+  font-size: 20px;
+  letter-spacing: -0.6px;
+}
+.lp-head > div {
+  gap: 9px;
+}
+.lp-head svg {
+  width: 31px;
+  height: 31px;
+}
+.lp-user {
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--subtle);
+  max-width: 50%;
+  overflow-wrap: anywhere;
+}
+.lp-user span,
+.lp-done,
+.lp-work .lp-tick {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  flex: none;
+  padding: 0;
+}
+.lp-user span {
+  width: 29px;
+  height: 29px;
+  background: #d6f0e8;
+  color: #106a63;
+}
+.lp-body {
+  width: min(88%, 800px);
+  margin: 0 auto;
+  padding: clamp(20px, 5vh, 50px) 0 38px;
+}
+.lp-heading {
+  margin-bottom: 18px;
+}
+.lp-heading h1 {
+  font-size: 26px;
+  font-weight: 650;
+}
+.lp-heading span,
+.lp-quiet span {
+  font-size: 13px;
+  color: var(--subtle);
+}
+.lp-work .lp-control {
+  width: 36px;
+  padding: 0;
+  color: var(--subtle);
+}
+.lp-control[aria-expanded="true"] {
+  background: #e4f6ef;
+}
+.lp-compose,
+.lp-list li {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.lp-compose {
+  padding: 11px 12px 11px 19px;
+  border-color: #b6dcd0;
+  box-shadow: 0 6px 16px #135f5210;
+}
+.lp-compose:focus-within {
+  border-color: #52a797;
+}
+.lp-line {
+  gap: 10px;
+}
+.lp-line > svg {
+  flex: none;
+  color: var(--color-brand);
+  width: 21px;
+  height: 21px;
+}
+.lp-title {
+  min-width: 0;
+  flex: 1;
+  height: 38px;
+  color: var(--color-ink);
+  font-size: 15px;
+  border-radius: 5px;
+}
+.lp-title::placeholder {
+  color: #66827e;
+}
+.lp-work .lp-primary {
+  min-width: 76px;
+  background: var(--color-brand);
+  color: #fff;
+  height: 38px;
+}
+.lp-work .lp-primary:enabled:hover {
+  background: #085952;
+}
+.lp-tools {
+  margin: 20px 0 11px;
+}
+.lp-tools > div {
+  gap: 4px;
+}
+.lp-tools button {
+  font-size: 13px;
+  color: var(--subtle);
+}
+.lp-tools [aria-pressed="true"] {
+  background: #d9efe7;
+  color: #095b52;
+}
+.lp-list li {
+  margin-bottom: 9px;
+  overflow-wrap: anywhere;
+}
+.lp-list li[data-state="active"] {
+  border-color: #71c2ac;
+}
+.lp-row {
+  padding: 14px 17px;
+  gap: 11px;
+}
+.lp-work .lp-tick,
+.lp-done {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  border: 1.5px solid #91b5ac;
+}
+.lp-tick svg {
+  opacity: 0;
+}
+.lp-work .lp-tick:enabled:hover,
+.lp-tick:focus-visible {
+  border-color: var(--color-brand);
+}
+.lp-tick:enabled:hover svg,
+.lp-tick:focus-visible svg {
+  opacity: 1;
+}
+.lp-done {
+  background: #daeee9;
+  color: var(--color-brand);
+  border-color: #daeee9;
+}
+.lp-list li[data-state="cancelled"] .lp-done {
+  background: #e8eeec;
+}
+.lp-description {
+  flex: 1;
+  min-width: 0;
+}
+.lp-description h2 {
+  font-weight: 600;
+  font-size: 15px;
+}
+.lp-list :is([data-state="completed"], [data-state="cancelled"]) h2 {
+  color: var(--subtle);
+  text-decoration: line-through;
+}
+.lp-meta {
+  flex-wrap: wrap;
+  color: var(--subtle);
+  column-gap: 14px;
+  row-gap: 4px;
+  font-size: 12px;
+  margin-top: 5px;
+}
+.lp-meta time {
+  gap: 4px;
+}
+.lp-meta svg {
+  width: 14px;
+  height: 14px;
+}
+.lp-meta [data-priority="3"] {
+  color: #a55527;
+}
+.lp-state {
+  font-weight: 600;
+}
+[data-state="active"] .lp-state {
+  color: #078170;
+}
+.lp-work .lp-advance {
+  font-size: 13px;
+  background: #eef8f4;
+}
+.lp-work .lp-advance:enabled:hover {
+  background: #ceece1;
+}
+.lp-edit,
+.lp-results {
+  padding: 14px 16px;
+}
+.lp-options,
+.lp-choice {
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--subtle);
+}
+.lp-choice label {
+  gap: 5px;
+  cursor: pointer;
+}
+.lp-choice {
+  margin: 8px 0 14px;
+}
+.lp-choice input {
+  accent-color: var(--color-brand);
+}
+.lp-results {
+  border-top: 1px solid var(--line);
+}
+.lp-results legend {
+  font-weight: 600;
+}
+.lp-options label {
+  display: grid;
+  gap: 6px;
+}
+.lp-options select,
+.lp-options input,
+.lp-edit .lp-title,
+.lp-results .lp-title {
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  padding: 7px 9px;
+  color: var(--color-ink);
+  background: #fbfdfc;
+}
+.lp-options select {
+  height: 36px;
+  min-width: 130px;
+}
+.lp-alert {
+  margin: 10px 0;
+  padding: 8px 14px;
+  background: #fff2eb;
+  color: #994724;
+  border-radius: 10px;
+}
+.lp-quiet {
+  text-align: center;
+  padding: clamp(28px, 8vh, 100px) 0;
+  color: var(--subtle);
+}
+.lp-quiet svg {
+  margin: auto;
+}
+.lp-quiet p {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--color-ink);
+  margin: 12px auto 6px;
+}
+.lp-work .lp-more {
+  display: flex;
+  margin: 12px auto 0;
+}
+@media (max-width: 630px), (max-height: 440px) {
+  .lp-head {
+    min-height: 48px;
+  }
+  .lp-body {
+    width: calc(100% - 36px);
+    padding-top: 10px;
+  }
+  .lp-heading {
+    margin-bottom: 10px;
+  }
+  .lp-heading h1 {
+    font-size: 22px;
+  }
+  .lp-compose {
+    padding: 8px 9px 8px 13px;
+  }
+  .lp-row {
+    padding: 11px;
+    gap: 8px;
+  }
+  .lp-line {
+    gap: 5px;
+  }
+  .lp-tools {
+    margin: 10px 0;
+  }
+  .lp-tools button {
+    padding: 0 9px;
+  }
+  .lp-work .lp-primary {
+    min-width: 60px;
+  }
+  .lp-quiet {
+    padding: 6px 0;
+  }
+  .lp-quiet svg {
+    height: 42px;
+  }
+  .lp-quiet p {
+    margin: 5px auto 1px;
+  }
+}

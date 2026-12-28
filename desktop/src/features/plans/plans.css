@@ -1,0 +1,216 @@
+/* Daily plans share the task palette and use compact rows in the narrow desktop window. */
+.planner {
+  --accent: #096d68;
+  --muted: #567471;
+  padding-top: 24px;
+}
+.planner-title,
+.date-bar,
+.plan-compose,
+.plan-actions,
+.plan-info,
+.plan-row-head,
+.plan-row-head > div,
+.plan-row-details,
+.plan-window > div,
+.plan-moves > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.planner-title,
+.plan-info,
+.plan-moves > div {
+  justify-content: space-between;
+}
+.planner-title {
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+.planner-title h1 {
+  font-weight: 650;
+  font-size: 26px;
+}
+.planner .date-bar {
+  gap: 2px;
+}
+.planner input,
+.planner select {
+  color: #1d4947;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: white;
+  padding: 5px 8px;
+  border-radius: 9px;
+  font-size: 13px;
+  min-height: 34px;
+}
+.planner input[type="time"] {
+  width: 118px;
+  color-scheme: light;
+}
+.planner input[type="number"] {
+  width: 66px;
+}
+.planner .date-bar button,
+.planner .plan-row button {
+  font-size: 13px;
+  min-height: 30px;
+  padding: 3px 8px;
+}
+.planner .date-bar button[aria-label],
+.planner .plan-row-head button {
+  font-size: 19px;
+  min-width: 30px;
+}
+.plan-editor {
+  min-width: 0;
+}
+.plan-compose,
+.plan-row,
+.plan-empty,
+.plan-moves {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+}
+.plan-compose {
+  padding: 10px 12px;
+  border-color: #a6d5c8;
+  box-shadow: 0 4px 14px #12534108;
+}
+.plan-compose select {
+  flex: 1;
+  border: none;
+  font-size: 15px;
+}
+.planner .lp-primary {
+  padding: 5px 15px;
+}
+.plan-info,
+.plan-row-details,
+.plan-actions,
+.plan-window,
+.plan-moves,
+.plan-empty p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.plan-info {
+  margin: 10px 0 7px;
+}
+.plan-window,
+.plan-warning,
+.plan-moves {
+  background: #e2f3ed;
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin: 8px 0 12px;
+  overflow-wrap: anywhere;
+}
+.plan-window > div,
+.plan-row-details {
+  flex-wrap: wrap;
+}
+.plan-window p {
+  margin-top: 8px;
+}
+.planner .plan-secondary {
+  background: #fff;
+  border: 1px solid #aed9cb;
+  margin-left: auto;
+}
+.plan-warning {
+  background: #fff3dd;
+  color: #8b4a13;
+  font-size: 13px;
+}
+.plan-row {
+  padding: 10px 16px 13px;
+  margin-bottom: 9px;
+}
+.plan-row-head h2,
+.plan-moves span {
+  min-width: 0;
+  flex: 1;
+  font-size: 15px;
+  color: #173e42;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.plan-row-head > div {
+  gap: 0;
+}
+.plan-ordinal {
+  width: 24px;
+  height: 24px;
+  background: #e1f3ed;
+  color: #126c62;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 650;
+}
+.plan-row-details {
+  margin: 6px 0 0 32px;
+}
+.plan-row-details .move-day {
+  margin-left: auto;
+}
+.plan-empty {
+  padding: 30px 12px;
+  text-align: center;
+}
+.plan-empty svg {
+  margin: 0 auto 13px;
+}
+.plan-empty h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.plan-actions {
+  position: sticky;
+  bottom: 0;
+  background: #f6faf8;
+  box-shadow: 0 -5px 12px #183e3508;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+}
+.plan-actions span {
+  flex: 1;
+}
+@media (max-width: 620px) {
+  .planner .plan-row-details {
+    margin-left: 0;
+    gap: 4px;
+  }
+  .planner .plan-row {
+    padding: 9px 10px;
+  }
+  .planner .plan-row-details input[type="time"] {
+    width: 108px;
+    padding: 3px;
+  }
+  .planner-title h1 {
+    font-size: 21px;
+  }
+  .planner .plan-info {
+    font-size: 12px;
+  }
+  .planner .plan-actions button {
+    padding: 3px 10px;
+  }
+  .planner .plan-actions {
+    flex-wrap: wrap;
+  }
+  .planner .date-bar button {
+    padding: 2px 5px;
+  }
+  .planner .date-bar input {
+    max-width: 130px;
+  }
+}

@@ -1,0 +1,221 @@
+mod plan;
+mod session;
+use session::SessionCookie;
+mod task;
+pub(crate) use task::WorkspaceRequest;
+
+use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
+use serde_json::{json, Value};
+use std::{sync::Arc, time::Duration};
+use tauri::async_runtime::{Mutex, RwLock};
+
+// Neither credential leaves the native host or survives process exit.
+struct Session {
+    client: Client,
+    cookie: Mutex<SessionCookie>,
+}
+
+type Result<T> = std::result::Result<T, &'static str>;
+static SESSION: RwLock<Option<Arc<Session>>> = RwLock::const_new(None);
+static SIGNING_IN: Mutex<()> = Mutex::const_new(());
+
+fn status(code: StatusCode) -> Result<()> {
+    match code {
+        StatusCode::OK | StatusCode::CREATED => Ok(()),
+        StatusCode::UNAUTHORIZED => Err("UNAUTHENTICATED"),
+        StatusCode::FORBIDDEN => Err("FORBIDDEN"),
+        StatusCode::NOT_FOUND => Err("NOT_FOUND"),
+        StatusCode::CONFLICT => Err("CONFLICT"),
+        StatusCode::UNPROCESSABLE_ENTITY | StatusCode::BAD_REQUEST => Err("INVALID_INPUT"),
+        _ => Err("UNAVAILABLE"),
+    }
+}
+
+async fn read_json(mut response: Response, limit: usize) -> Result<Value> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| "UNAVAILABLE")? {
+        if body.len() + chunk.len() > limit {
+            return Err("UNAVAILABLE");
+        }
+        body.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&body).map_err(|_| "UNAVAILABLE")
+}
+
+pub(crate) async fn login(credentials: Value) -> Result<Value> {
+    let _login = SIGNING_IN.try_lock().map_err(|_| "CONFLICT")?;
+    let previous = SESSION.write().await.take();
+    // Unprotect the device credential once per login. The workspace cookie can rotate.
+    let bearer = tauri::async_runtime::spawn_blocking(super::platform::desktop_token)
+        .await
+        .map_err(|_| "DEVICE_UNAVAILABLE")??;
+    let mut auth = header::HeaderValue::from_str(&format!("Bearer {bearer}"))
+        .map_err(|_| "DEVICE_UNAVAILABLE")?;
+    auth.set_sensitive(true);
+    let mut headers = header::HeaderMap::new();
+    headers.insert(header::AUTHORIZATION, auth);
+    let client = Client::builder()
+        .default_headers(headers)
+        .no_proxy()
+        .redirect(Policy::none())
+        .retry(reqwest::retry::never())
+        .timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|_| "UNAVAILABLE")?;
+    let mut request = client
+        .post("http://127.0.0.1:18080/api/v1/sessions")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(credentials.to_string());
+    if let Some(previous) = previous {
+        request = previous.cookie.lock().await.attach(request);
+    }
+    let response = request.send().await.map_err(|_| "UNAVAILABLE")?;
+    if response.status() == StatusCode::UNAUTHORIZED
+        && response.headers().contains_key(header::WWW_AUTHENTICATE)
+    {
+        return Err("DEVICE_UNAVAILABLE");
+    }
+    status(response.status())?;
+    let cookie = Mutex::new(SessionCookie::login(response.headers())?);
+    let data = read_json(response, 2048).await?;
+    let name = data["username"].as_str().ok_or("UNAVAILABLE")?;
+    let zone = data["zone"].as_str().ok_or("UNAVAILABLE")?;
+    if data["username"] != credentials["username"] || zone.is_empty() {
+        return Err("UNAVAILABLE");
+    }
+    *SESSION.write().await = Some(Arc::new(Session { client, cookie }));
+    Ok(json!({"username":name,"zone":zone}))
+}
+
+pub(crate) async fn tasks(call: WorkspaceRequest) -> Result<Value> {
+    let session = SESSION.read().await.clone().ok_or("UNAUTHENTICATED")?;
+    // The first list request can invalidate the login cookie. Serialize each
+    // exchange, including cookie rotation, without blocking a different login.
+    let mut cookie = session.cookie.lock().await;
+    if !SESSION
+        .read()
+        .await
+        .as_ref()
+        .is_some_and(|active| Arc::ptr_eq(active, &session))
+    {
+        return Err("UNAUTHENTICATED");
+    }
+    let result = session.send(&mut cookie, call).await;
+    let mut current = SESSION.write().await;
+    session.finish(&mut current, result)
+}
+
+impl Session {
+    /// Only the originating login can consume a reply or expire its own credentials.
+    fn finish(
+        self: &Arc<Self>,
+        current: &mut Option<Arc<Self>>,
+        result: Result<Value>,
+    ) -> Result<Value> {
+        if !current.as_ref().is_some_and(|s| Arc::ptr_eq(s, self)) {
+            return Err("UNAUTHENTICATED");
+        }
+        if matches!(result, Err("UNAUTHENTICATED") | Err("FORBIDDEN")) {
+            *current = None;
+        }
+        result
+    }
+
+    async fn send(&self, cookie: &mut SessionCookie, call: WorkspaceRequest) -> Result<Value> {
+        let response = cookie.send(call.request(&self.client)).await?;
+        status(response.status())?;
+        let limit = if matches!(call, WorkspaceRequest::List(_) | WorkspaceRequest::Plan(_)) {
+            128 * 1024
+        } else {
+            4096
+        };
+        call.response(read_json(response, limit).await?)
+            .ok_or("UNAVAILABLE")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+
+    #[test]
+    fn late_replies_cannot_replace_or_clear_a_new_login() -> super::Result<()> {
+        use super::{Arc, Client, Session};
+        let session = || -> super::Result<Arc<Session>> {
+            let mut headers = reqwest::header::HeaderMap::new();
+            headers.insert(
+                reqwest::header::SET_COOKIE,
+                reqwest::header::HeaderValue::from_static("JSESSIONID=fixture"),
+            );
+            Ok(Arc::new(Session {
+                client: Client::new(),
+                cookie: super::Mutex::new(super::SessionCookie::login(&headers)?),
+            }))
+        };
+        let old = session()?;
+        let fresh = session()?;
+        let mut active = Some(fresh.clone());
+        assert_eq!(
+            old.finish(&mut active, Ok(json!({"items":[]}))),
+            Err("UNAUTHENTICATED")
+        );
+        assert_eq!(
+            old.finish(&mut active, Err("FORBIDDEN")),
+            Err("UNAUTHENTICATED")
+        );
+        assert!(active
+            .as_ref()
+            .is_some_and(|current| Arc::ptr_eq(current, &fresh)));
+        assert_eq!(
+            fresh.finish(&mut active, Err("UNAUTHENTICATED")),
+            Err("UNAUTHENTICATED")
+        );
+        assert!(active.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn tasks_require_login_and_map_session_expiry_to_a_safe_code() {
+        assert_eq!(
+            tauri::async_runtime::block_on(super::tasks(super::WorkspaceRequest::List(None))),
+            Err("UNAUTHENTICATED")
+        );
+        for (code, error) in [
+            (reqwest::StatusCode::UNAUTHORIZED, "UNAUTHENTICATED"),
+            (reqwest::StatusCode::FORBIDDEN, "FORBIDDEN"),
+            (reqwest::StatusCode::NOT_FOUND, "NOT_FOUND"),
+            (reqwest::StatusCode::CONFLICT, "CONFLICT"),
+            (reqwest::StatusCode::FOUND, "UNAVAILABLE"),
+        ] {
+            assert_eq!(super::status(code), Err(error));
+        }
+    }
+    #[test]
+    fn java_problem_projects_only_code_and_trace() -> Result<(), Box<dyn std::error::Error>> {
+        let wire: Value =
+            serde_json::from_str(include_str!("../../../../contracts/v1/transport.json"))?;
+        let samples: Value =
+            serde_json::from_str(include_str!("../../../../contracts/v1/examples.json"))?;
+        let problem = &samples["javaProblem"];
+        let status = problem["status"]
+            .as_u64()
+            .ok_or("missing status")?
+            .to_string();
+        assert_eq!(problem["code"], wire["java"]["errors"][status]);
+        let projected = json!({
+            "version": wire["version"],
+            "requestId": samples["request"]["requestId"],
+            "ok": false,
+            "error": {"code": problem["code"], "traceId": problem["traceId"]},
+        });
+        assert_eq!(projected, samples["failure"]);
+        assert_eq!(
+            samples["scalars"]["id"]
+                .as_str()
+                .ok_or("missing id")?
+                .parse::<i64>()?,
+            i64::MAX
+        );
+        Ok(())
+    }
+}
