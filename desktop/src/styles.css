@@ -185,3 +185,78 @@ body {
     margin-top: 14px;
   }
 }
+
+/* Shared navigation and language control for both desktop workspaces. */
+.sign-heading,
+.workspace-nav,
+.language-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sign-heading {
+  justify-content: space-between;
+}
+.language-choice {
+  position: relative;
+}
+.language-choice small {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  min-width: 160px;
+  font-size: 11px;
+  color: #923d24;
+  background: white;
+  z-index: 2;
+}
+.language-choice button.language-toggle,
+.lp-work .language-choice button.language-toggle {
+  border: 1px solid #c8dfd9;
+  border-radius: 20px;
+  padding: 5px 11px;
+  min-height: 30px;
+  background: white;
+  color: #09675f;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.language-choice button.language-toggle:hover,
+.lp-work .language-choice button.language-toggle:hover {
+  background: #edf8f4;
+}
+.workspace-nav {
+  gap: 3px;
+  padding: 3px;
+  background: #edf6f2;
+  border-radius: 13px;
+}
+.lp-work .workspace-nav button {
+  font-size: 14px;
+  min-height: 31px;
+  color: #53726f;
+  padding: 0 17px;
+}
+.lp-work .workspace-nav [aria-pressed="true"] {
+  background: white;
+  color: #08665f;
+  box-shadow: 0 1px 4px #13554b20;
+}
+.lp-user b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 12vw;
+}
+@media (max-width: 690px) {
+  .lp-logo b,
+  .lp-user b,
+  .lp-head .lp-user span {
+    display: none;
+  }
+  .lp-work .workspace-nav button {
+    padding: 0 10px;
+  }
+}

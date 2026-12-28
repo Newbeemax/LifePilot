@@ -1,3 +1,4 @@
+import { useLanguage } from "../../shared/language";
 import { useState, type FormEvent } from "react";
 import type { Task } from "../../shared/tasks";
 import { labels } from "./TaskList";
@@ -14,6 +15,7 @@ export function OutcomeForm({
   confirm: (state: Outcome, note?: string) => void;
   cancel: () => void;
 }) {
+  const { t } = useLanguage();
   const [choice, setChoice] = useState<Outcome>("completed");
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -23,7 +25,7 @@ export function OutcomeForm({
   return (
     <form className="lp-results" onSubmit={submit}>
       <fieldset disabled={busy}>
-        <legend>记录结果</legend>
+        <legend>{t("记录结果")}</legend>
         <div className="lp-choice">
           {(["completed", "partial", "cancelled"] as const).map(
             (value) =>
@@ -36,7 +38,7 @@ export function OutcomeForm({
                     checked={choice === value}
                     onChange={() => setChoice(value)}
                   />
-                  {labels[value]}
+                  {t(labels[value])}
                 </label>
               ),
           )}
@@ -45,15 +47,15 @@ export function OutcomeForm({
           <input
             className="lp-title"
             name="note"
-            aria-label="结果备注"
+            aria-label={t("结果备注")}
             maxLength={2000}
-            placeholder="备注（选填）"
+            placeholder={t("备注（选填）")}
           />
           <button type="button" onClick={cancel}>
-            返回
+            {t("返回")}
           </button>
           <button type="submit" className="lp-primary">
-            确认
+            {t("确认")}
           </button>
         </div>
       </fieldset>

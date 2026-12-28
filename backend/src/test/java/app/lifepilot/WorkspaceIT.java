@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import app.lifepilot.application.plan.PlanUseCase;
 import app.lifepilot.application.task.TaskUseCase;
 import app.lifepilot.application.workspace.WorkspaceUseCase;
 import app.lifepilot.domain.workspace.VerifiedAccount;
@@ -17,6 +18,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -111,6 +113,8 @@ class WorkspaceIT {
         jdbc.update("DELETE FROM intervention");
         jdbc.update("DELETE FROM outcome");
         jdbc.update("DELETE FROM task_session");
+        jdbc.update("DELETE FROM plan_item");
+        jdbc.update("DELETE FROM daily_plan");
         jdbc.update("DELETE FROM task");
         jdbc.update("DELETE FROM consent");
         jdbc.update("DELETE FROM goal");
@@ -403,6 +407,83 @@ class WorkspaceIT {
             var rest = tasks.list(owner, Long.valueOf(first.nextCursor()));
             assertThat(rest.items()).extracting(TaskUseCase.Result::title).containsExactly("entry0");
             assertThat(rest.nextCursor()).isNull();
+        }
+    }
+
+    @Nested
+    class PlanOperations {
+        @Autowired
+        PlanUseCase plans;
+
+        @Autowired
+        TaskUseCase tasks;
+
+        final TaskUseCase.Actor owner = new TaskUseCase.Actor(OWNER);
+        final String monday = "2027-01-04", tuesday = "2027-01-05";
+        PlanUseCase.Item entry;
+        PlanUseCase.Item anytime;
+
+        @BeforeEach
+        void prepare() {
+            workspaces.open(OWNER, MELBOURNE);
+            var id = tasks.create(owner, UUID.randomUUID(), "draft", null, null)
+                    .task()
+                    .id();
+            entry = new PlanUseCase.Item(id, "09:00", "10:00", false);
+            anytime = new PlanUseCase.Item(id, null, null, false);
+        }
+
+        @Test
+        void rejectsUnverifiedAndUnrelatedRequests() throws Exception {
+            http.perform(get("/api/v1/plans/" + monday).header("Authorization", "Bearer " + DEVICE))
+                    .andExpect(status().isUnauthorized());
+            assertThatThrownBy(() -> plans.load(new TaskUseCase.Actor(OTHER), monday))
+                    .isInstanceOf(WorkspaceUseCase.AccessDenied.class);
+        }
+
+        @Test
+        void storesUtcWhileKeepingOrderedAndRepeatedOccurrences() {
+            var input = new PlanUseCase.Day(monday, 0, List.of(entry, anytime));
+            var result = plans.confirm(owner, List.of(input)).getFirst();
+            assertThat(result.revision()).isEqualTo(1);
+            assertThat(plans.load(owner, monday)).isEqualTo(result);
+            assertThat(result.items()).containsExactly(entry, anytime);
+            assertThat(jdbc.queryForObject(
+                            "SELECT start_at FROM plan_item WHERE position_no=1", java.time.LocalDateTime.class))
+                    .isEqualTo(java.time.LocalDateTime.parse("2027-01-03T22:00:00"));
+            assertThat(plans.confirm(owner, List.of(result)).getFirst().revision())
+                    .isEqualTo(1);
+            assertThatThrownBy(() -> plans.confirm(owner, List.of(input))).isInstanceOf(PlanUseCase.StalePlan.class);
+        }
+
+        @Test
+        void checksBothVersionsBeforeMovingAndKeepsHistory() {
+            plans.confirm(owner, List.of(new PlanUseCase.Day(monday, 0, List.of(entry))));
+            var clear = new PlanUseCase.Day(monday, 1, List.of());
+            var stale = new PlanUseCase.Day(tuesday, 1, List.of(anytime));
+            assertThatThrownBy(() -> plans.confirm(owner, List.of(clear, stale)))
+                    .isInstanceOf(PlanUseCase.StalePlan.class);
+            assertThat(plans.load(owner, monday).items()).containsExactly(entry);
+            plans.confirm(owner, List.of(clear, new PlanUseCase.Day(tuesday, 0, List.of(anytime))));
+            assertThat(plans.load(owner, monday).items()).isEmpty();
+            assertThat(plans.load(owner, tuesday).items()).containsExactly(anytime);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM daily_plan", Integer.class))
+                    .isEqualTo(3);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM plan_item", Integer.class))
+                    .isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT state FROM task", String.class))
+                    .isEqualTo("pending");
+        }
+
+        @Test
+        void rejectsOverlapAndClosedAdditionsWithoutInsertingARevision() {
+            var collision = new PlanUseCase.Day(monday, 0, List.of(entry, entry));
+            assertThatThrownBy(() -> plans.confirm(owner, List.of(collision)))
+                    .isInstanceOf(PlanUseCase.InvalidPlan.class);
+            tasks.transition(owner, Long.parseLong(entry.taskId()), "pending", "completed", null);
+            assertThatThrownBy(() -> plans.confirm(owner, List.of(new PlanUseCase.Day(monday, 0, List.of(entry)))))
+                    .isInstanceOf(PlanUseCase.StalePlan.class);
+            assertThat(plans.load(owner, monday).revision()).isZero();
         }
     }
 

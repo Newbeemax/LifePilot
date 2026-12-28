@@ -2,6 +2,7 @@ package app.lifepilot.api;
 
 import static app.lifepilot.api.Failures.problem;
 
+import app.lifepilot.application.plan.PlanUseCase;
 import app.lifepilot.application.task.TaskUseCase;
 import java.util.List;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -54,7 +55,12 @@ public class ApiExceptionHandler {
         return problem(404, List.of());
     }
 
-    @ExceptionHandler({DuplicateKeyException.class, TaskUseCase.Conflict.class})
+    @ExceptionHandler(PlanUseCase.InvalidPlan.class)
+    ProblemDetail invalidPlan() {
+        return problem(422, List.of());
+    }
+
+    @ExceptionHandler({DuplicateKeyException.class, TaskUseCase.Conflict.class, PlanUseCase.StalePlan.class})
     ProblemDetail conflict() {
         return problem(409, List.of());
     }

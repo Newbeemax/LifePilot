@@ -22,12 +22,7 @@ function setup(list = vi.fn<TaskApi["list"]>().mockResolvedValue(page)) {
   };
   const expired = vi.fn();
   render(
-    <TaskWorkspace
-      username="tester"
-      api={api}
-      zone="Australia/Melbourne"
-      onSessionExpired={expired}
-    />,
+    <TaskWorkspace api={api} zone="Australia/Melbourne" onSessionExpired={expired} />,
   );
   return { api, expired };
 }

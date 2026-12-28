@@ -1,3 +1,4 @@
+import { useLanguage } from "../../shared/language";
 import { useState, type FormEvent } from "react";
 import type { Task, TaskInput } from "../../shared/tasks";
 import { Icon } from "./TaskIcon";
@@ -21,6 +22,7 @@ export function TaskForm({
   save: (v: TaskInput) => Promise<boolean>;
   cancel?: () => void;
 }) {
+  const { t } = useLanguage();
   const [details, setDetails] = useState(Boolean(task));
   const [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -57,26 +59,26 @@ export function TaskForm({
     }
   }
   return (
-    <form onSubmit={submit} className={task ? "lp-edit" : "lp-compose"}>
+    <form noValidate onSubmit={submit} className={task ? "lp-edit" : "lp-compose"}>
       <fieldset disabled={busy}>
         <div className="lp-line">
           {!task && <Icon name="plus" />}
           <input
             className="lp-title"
-            aria-label={task ? "编辑任务名称" : "新任务名称"}
+            aria-label={task ? t("编辑任务名称") : t("新任务名称")}
             autoComplete="off"
             name="title"
             maxLength={255}
             defaultValue={task?.title ?? ""}
             required
-            placeholder="想做点什么？写下一个小任务…"
+            placeholder={t("想做点什么？写下一个小任务…")}
           />
           {!task && (
             <button
               className="lp-control"
               type="button"
-              title="截止时间与优先级"
-              aria-label="截止时间与优先级"
+              title={t("截止时间与优先级")}
+              aria-label={t("截止时间与优先级")}
               aria-expanded={details}
               onClick={() => setDetails(!details)}
             >
@@ -85,16 +87,16 @@ export function TaskForm({
           )}
           {cancel && (
             <button type="button" onClick={cancel}>
-              取消
+              {t("取消")}
             </button>
           )}
           <button className="lp-primary" type="submit">
-            {task ? "保存" : "添加"}
+            {task ? t("保存") : t("添加")}
           </button>
         </div>
         <div className="lp-options" hidden={!details}>
           <label>
-            截止时间（本机）
+            {t("截止时间（本机）")}
             <input
               name="due"
               type="datetime-local"
@@ -104,19 +106,19 @@ export function TaskForm({
             />
           </label>
           <label>
-            优先级
+            {t("优先级")}
             <select name="priority" defaultValue={task?.priority ?? ""}>
-              <option value="">自动建议</option>
-              <option value="3">高</option>
-              <option value="2">中</option>
-              <option value="1">低</option>
+              <option value="">{t("自动建议")}</option>
+              <option value="3">{t("高")}</option>
+              <option value="2">{t("中")}</option>
+              <option value="1">{t("低")}</option>
             </select>
           </label>
         </div>
       </fieldset>
       {error && (
         <p className="lp-alert" role="alert">
-          {error}
+          {t(error)}
         </p>
       )}
     </form>

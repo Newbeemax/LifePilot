@@ -23,10 +23,15 @@ it("keeps desktop permissions and the Java HTTP surface explicit", () => {
     "create_task",
     "update_task",
     "transition_task",
+    "load_plan",
+    "confirm_plan",
+    "language",
   ]);
   expect(java.info.version).toBe("v" + wire.version);
   expect(java.servers.map((server) => server.url)).toEqual([wire.java.origin]);
   expect(Object.keys(java.paths).sort()).toEqual([
+    "/api/v1/plans",
+    "/api/v1/plans/{day}",
     "/api/v1/sessions",
     "/api/v1/tasks",
     "/api/v1/tasks/{id}",
@@ -35,6 +40,8 @@ it("keeps desktop permissions and the Java HTTP surface explicit", () => {
   expect(Object.keys(java.paths["/api/v1/tasks"]).sort()).toEqual(["get", "post"]);
   expect(Object.keys(java.paths["/api/v1/tasks/{id}"])).toEqual(["put"]);
   expect(Object.keys(java.paths["/api/v1/tasks/{id}/state"])).toEqual(["patch"]);
+  expect(Object.keys(java.paths["/api/v1/plans"])).toEqual(["put"]);
+  expect(Object.keys(java.paths["/api/v1/plans/{day}"])).toEqual(["get"]);
   expect(Object.keys(java.paths["/api/v1/sessions"])).toEqual(["post"]);
   expect(Object.keys(java.components.schemas.LoginRequest.properties).sort()).toEqual([
     "password",

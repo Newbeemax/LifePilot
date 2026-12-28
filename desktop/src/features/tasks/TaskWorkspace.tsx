@@ -1,6 +1,7 @@
+import { useLanguage } from "../../shared/language";
 import { useEffect, useRef, useState } from "react";
 import type { Task, TaskApi, TaskInput } from "../../shared/tasks";
-import { BrandMark } from "../../shared/ui/BrandMark";
+
 import { TaskList, filters, type Filter } from "./TaskList";
 import { TaskDraft } from "./TaskDraft";
 import { TaskForm } from "./TaskForm";
@@ -12,7 +13,6 @@ export type { Task, TaskApi, TaskInput } from "../../shared/tasks";
 
 type Props = Readonly<{
   api: TaskApi;
-  username: string;
   zone: string;
   onSessionExpired: () => void;
 }>;
@@ -49,7 +49,8 @@ function QuietScene() {
 }
 
 /** Coordinates loading, session expiry and one write at a time for this signed-in workspace. */
-export function TaskWorkspace({ api, username, zone, onSessionExpired }: Props) {
+export function TaskWorkspace({ api, zone, onSessionExpired }: Props) {
+  const { t, locale } = useLanguage();
   const [list, setList] = useState(() => new TaskList());
   const { items: tasks, cursor } = list;
   const [filter, setFilter] = useState<Filter>("open");
@@ -133,7 +134,7 @@ export function TaskWorkspace({ api, username, zone, onSessionExpired }: Props) 
     setError("");
   }
   const shown = list.select(filter);
-  const today = new Intl.DateTimeFormat("zh-CN", {
+  const today = new Intl.DateTimeFormat(locale, {
     month: "long",
     day: "numeric",
     weekday: "long",
@@ -141,100 +142,90 @@ export function TaskWorkspace({ api, username, zone, onSessionExpired }: Props) 
   }).format(new Date());
 
   return (
-    <main className="lp-work">
-      <header className="lp-head">
-        <div>
-          <BrandMark />
-          LifePilot
-        </div>
-        <div className="lp-user" role="status" title={zone}>
-          <span aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>
-          {username}
-        </div>
-      </header>
-      <section className="lp-body" aria-label="任务工作空间">
-        <div className="lp-heading">
-          <h1>我的任务</h1>
-          <span>{today}</span>
-        </div>
-        <TaskForm busy={busy || !!editor || !ready} save={create} />
-        <div className="lp-tools">
-          <div role="group" aria-label="筛选任务">
-            {(Object.keys(filters) as Filter[]).map((value) => (
-              <button
-                key={value}
-                type="button"
-                disabled={!!editor}
-                aria-pressed={filter === value}
-                onClick={() => setFilter(value)}
-              >
-                {filters[value]}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="lp-control"
-            title="刷新任务"
-            aria-label="刷新任务"
-            disabled={busy || !!editor}
-            onClick={reload}
-          >
-            <Icon name="refresh" />
-          </button>
-        </div>
-        {error && (
-          <p className="lp-alert" role="alert">
-            {error}
-            {!editor && (
-              <button type="button" onClick={reload} disabled={busy}>
-                刷新
-              </button>
-            )}
-          </p>
-        )}
-        {!shown.length && !error && (
-          <div className="lp-quiet">
-            {busy ? (
-              "正在读取任务…"
-            ) : (
-              <>
-                <QuietScene />
-                <p>
-                  {tasks.length || cursor
-                    ? "这里暂时没有符合条件的任务"
-                    : "从一件小事开始"}
-                </p>
-                {!tasks.length && !cursor && <span>在上方写下任务，按 Enter 添加</span>}
-              </>
-            )}
-          </div>
-        )}
-        <ul className="lp-list" aria-busy={busy}>
-          {shown.map((task) => (
-            <TaskRow
-              key={task.id}
-              task={task}
-              api={api}
-              editor={editor}
-              busy={busy}
-              change={change}
-              setEditor={setEditor}
-              closeEditor={closeEditor}
-            />
+    <section className="lp-body" aria-label={t("任务工作空间")}>
+      <div className="lp-heading">
+        <h1>{t("我的任务")}</h1>
+        <span>{today}</span>
+      </div>
+      <TaskForm busy={busy || !!editor || !ready} save={create} />
+      <div className="lp-tools">
+        <div role="group" aria-label={t("筛选任务")}>
+          {(Object.keys(filters) as Filter[]).map((value) => (
+            <button
+              key={value}
+              type="button"
+              disabled={!!editor}
+              aria-pressed={filter === value}
+              onClick={() => setFilter(value)}
+            >
+              {t(filters[value])}
+            </button>
           ))}
-        </ul>
-        {cursor && (
-          <button
-            className="lp-more"
-            type="button"
-            disabled={busy || !!editor}
-            onClick={more}
-          >
-            加载更多
-          </button>
-        )}
-      </section>
-    </main>
+        </div>
+        <button
+          type="button"
+          className="lp-control"
+          title={t("刷新任务")}
+          aria-label={t("刷新任务")}
+          disabled={busy || !!editor}
+          onClick={reload}
+        >
+          <Icon name="refresh" />
+        </button>
+      </div>
+      {error && (
+        <p className="lp-alert" role="alert">
+          {t(error)}
+          {!editor && (
+            <button type="button" onClick={reload} disabled={busy}>
+              {t("刷新")}
+            </button>
+          )}
+        </p>
+      )}
+      {!shown.length && !error && (
+        <div className="lp-quiet">
+          {busy ? (
+            t("正在读取任务…")
+          ) : (
+            <>
+              <QuietScene />
+              <p>
+                {tasks.length || cursor
+                  ? t("这里暂时没有符合条件的任务")
+                  : t("从一件小事开始")}
+              </p>
+              {!tasks.length && !cursor && (
+                <span>{t("在上方写下任务，按 Enter 添加")}</span>
+              )}
+            </>
+          )}
+        </div>
+      )}
+      <ul className="lp-list" aria-busy={busy}>
+        {shown.map((task) => (
+          <TaskRow
+            key={task.id}
+            task={task}
+            api={api}
+            editor={editor}
+            busy={busy}
+            change={change}
+            setEditor={setEditor}
+            closeEditor={closeEditor}
+          />
+        ))}
+      </ul>
+      {cursor && (
+        <button
+          className="lp-more"
+          type="button"
+          disabled={busy || !!editor}
+          onClick={more}
+        >
+          {t("加载更多")}
+        </button>
+      )}
+    </section>
   );
 }

@@ -1,5 +1,37 @@
 // Generated from backend/openapi.json by npm run contracts:generate.
 export interface paths {
+  "/api/v1/plans": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: operations["confirmPlan"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/plans/{day}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["getPlan"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sessions": {
     parameters: {
       query?: never;
@@ -95,6 +127,21 @@ export interface components {
       username?: string;
       zone?: string;
     };
+    PlanBatch: {
+      days: components["schemas"]["PlanDay"][];
+    };
+    PlanDay: {
+      day: string;
+      items: components["schemas"]["PlanItem"][];
+      /** Format: int64 */
+      revision: number;
+    };
+    PlanItem: {
+      end: string | null;
+      estimated: boolean;
+      start: string | null;
+      taskId: string;
+    };
     ProblemDetail: {
       code: string;
       detail: string;
@@ -136,6 +183,52 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+  confirmPlan: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["PlanBatch"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "*/*": components["schemas"]["PlanBatch"];
+        };
+      };
+    };
+  };
+  getPlan: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        day: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "*/*": components["schemas"]["PlanBatch"];
+        };
+      };
+    };
+  };
   create_1: {
     parameters: {
       query?: never;

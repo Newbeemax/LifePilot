@@ -1,22 +1,28 @@
-use crate::adapters::backend::{self, TaskRequest};
+use crate::adapters::backend::{self, WorkspaceRequest};
+use crate::adapters::language::Language;
 use serde_json::{json, Value};
+use tauri::Manager;
 use tauri::{
     ipc::{Invoke, InvokeBody},
     Runtime,
 };
 
-const COMMANDS: [&str; 5] = [
+const COMMANDS: [&str; 8] = [
     "login",
     "list_tasks",
     "create_task",
     "update_task",
     "transition_task",
+    "load_plan",
+    "confirm_plan",
+    "language",
 ];
 
 /// Only validated, typed operations can cross the desktop boundary.
 enum Action {
     Login(Value),
-    Task(TaskRequest),
+    Language(Option<Language>),
+    Task(WorkspaceRequest),
 }
 
 fn validated<'a>(command: &str, body: &'a Value) -> Option<(&'a str, Action)> {
@@ -29,8 +35,16 @@ fn validated<'a>(command: &str, body: &'a Value) -> Option<(&'a str, Action)> {
     }
     uuid::Uuid::parse_str(id).ok()?;
     let args = &body["args"];
+    if command == "language" {
+        let value = match args.as_object()?.len() {
+            0 => None,
+            1 => Some(Language::parse(args["value"].as_str()?)?),
+            _ => return None,
+        };
+        return Some((id, Action::Language(value)));
+    }
     if command != "login" {
-        return Some((id, Action::Task(TaskRequest::parse(command, args)?)));
+        return Some((id, Action::Task(WorkspaceRequest::parse(command, args)?)));
     }
     let user = args["username"].as_str()?;
     let password = args["password"].as_str()?;
@@ -65,9 +79,16 @@ pub(super) fn handle<R: Runtime>(invoke: Invoke<R>) -> bool {
         invoke.resolver.reject("INVALID_INPUT");
         return true;
     };
+    let handle = view.app_handle().clone();
     let request_id = id.to_owned();
     invoke.resolver.respond_async(async move {
         let result = match action {
+            Action::Language(change) => tauri::async_runtime::spawn_blocking(move || {
+                let dir = handle.path().app_config_dir().map_err(|_| "UNAVAILABLE")?;
+                Language::preference(&dir, change)
+            })
+            .await
+            .unwrap_or(Err("UNAVAILABLE")),
             Action::Login(credentials) => backend::login(credentials).await,
             Action::Task(request) => backend::tasks(request).await,
         };

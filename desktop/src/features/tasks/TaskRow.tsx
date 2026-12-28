@@ -1,3 +1,4 @@
+import { useLanguage } from "../../shared/language";
 import type { Task, TaskApi } from "../../shared/tasks";
 import { TaskList, labels } from "./TaskList";
 import { Icon } from "./TaskIcon";
@@ -5,9 +6,9 @@ import { TaskForm } from "./TaskForm";
 import { OutcomeForm } from "./OutcomeForm";
 export type Editor = { task: Task; mode: "edit" | "outcome" };
 const priorityNames = { 1: "低", 2: "中", 3: "高" };
-function formatDue(iso: string) {
+function formatDue(iso: string, locale: string) {
   const date = new Date(iso);
-  return date.toLocaleString("zh-CN", {
+  return date.toLocaleString(locale, {
     ...(date.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
     month: "short",
     day: "numeric",
@@ -35,6 +36,7 @@ export function TaskRow({
   setEditor: (editor: Editor) => void;
   closeEditor: () => void;
 }) {
+  const { t, en, locale } = useLanguage();
   const updating = editor?.task.id === task.id;
   const closed = TaskList.closed(task);
   const next = TaskList.nextAction(task);
@@ -60,8 +62,8 @@ export function TaskRow({
             <button
               type="button"
               className="lp-tick"
-              title="记录结果"
-              aria-label={"记录结果 " + task.title}
+              title={t("记录结果")}
+              aria-label={t("记录结果") + " " + task.title}
               onClick={() => setEditor({ task, mode: "outcome" })}
               disabled={busy || !!editor}
             >
@@ -71,17 +73,24 @@ export function TaskRow({
           <div className="lp-description">
             <h2>{task.title}</h2>
             <div className="lp-meta">
-              <span className="lp-state">{labels[task.state]}</span>
+              <span className="lp-state">{t(labels[task.state])}</span>
               {!closed && (
                 <span data-priority={level}>
-                  {task.priority === null ? "建议" : ""}
-                  {priorityNames[level]}优先级
+                  {en
+                    ? (task.priority === null ? "Suggested · " : "") +
+                      t(priorityNames[level]) +
+                      " priority"
+                    : (task.priority === null ? "建议" : "") +
+                      priorityNames[level] +
+                      "优先级"}
                 </span>
               )}
               {task.dueAt && (
                 <time dateTime={task.dueAt}>
                   <Icon name="clock" />
-                  {formatDue(task.dueAt)} 截止
+                  {en ? "Due " : ""}
+                  {formatDue(task.dueAt, locale)}
+                  {en ? "" : " 截止"}
                 </time>
               )}
             </div>
@@ -90,8 +99,8 @@ export function TaskRow({
             <button
               type="button"
               className="lp-control"
-              title="编辑"
-              aria-label={"编辑 " + task.title}
+              title={t("编辑")}
+              aria-label={t("编辑") + " " + task.title}
               disabled={busy || !!editor}
               onClick={() => setEditor({ task, mode: "edit" })}
             >
@@ -106,12 +115,12 @@ export function TaskRow({
           >
             <Icon name={closed ? "back" : next === "paused" ? "pause" : "start"} />
             {closed
-              ? "重开"
+              ? t("重开")
               : next === "paused"
-                ? "暂停"
+                ? t("暂停")
                 : task.state === "pending"
-                  ? "开始"
-                  : "继续"}
+                  ? t("开始")
+                  : t("继续")}
           </button>
         </div>
       )}

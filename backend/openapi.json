@@ -16,6 +16,66 @@
     }
   ],
   "paths": {
+    "/api/v1/plans": {
+      "put": {
+        "operationId": "confirmPlan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanBatch"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "plan-controller"
+        ]
+      }
+    },
+    "/api/v1/plans/{day}": {
+      "get": {
+        "operationId": "getPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "day",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanBatch"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "plan-controller"
+        ]
+      }
+    },
     "/api/v1/sessions": {
       "post": {
         "operationId": "create_1",
@@ -322,6 +382,85 @@
             "type": "string"
           }
         }
+      },
+      "PlanBatch": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanDay"
+            },
+            "maxItems": 2,
+            "minItems": 1
+          }
+        },
+        "required": [
+          "days"
+        ]
+      },
+      "PlanDay": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 10
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanItem"
+            },
+            "maxItems": 100,
+            "minItems": 0
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "maximum": 4294967295,
+            "minimum": 0
+          }
+        },
+        "required": [
+          "day",
+          "items",
+          "revision"
+        ]
+      },
+      "PlanItem": {
+        "type": "object",
+        "properties": {
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 5,
+            "minLength": 0
+          },
+          "estimated": {
+            "type": "boolean"
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 5,
+            "minLength": 0
+          },
+          "taskId": {
+            "type": "string",
+            "pattern": "[1-9][0-9]{0,18}"
+          }
+        },
+        "required": [
+          "end",
+          "estimated",
+          "start",
+          "taskId"
+        ]
       },
       "ProblemDetail": {
         "type": "object",

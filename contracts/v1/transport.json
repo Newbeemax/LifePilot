@@ -2,7 +2,7 @@
   "version": 1,
   "ipc": {
     "window": "main",
-    "commands": ["login", "list_tasks", "create_task", "update_task", "transition_task"],
+    "commands": ["login", "list_tasks", "create_task", "update_task", "transition_task", "load_plan", "confirm_plan", "language"],
     "rejection": "HOST_COMMAND_UNAVAILABLE"
   },
   "java": {

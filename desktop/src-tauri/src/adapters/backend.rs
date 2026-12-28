@@ -1,7 +1,8 @@
+mod plan;
 mod session;
 use session::SessionCookie;
 mod task;
-pub(crate) use task::TaskRequest;
+pub(crate) use task::WorkspaceRequest;
 
 use reqwest::{header, redirect::Policy, Client, Response, StatusCode};
 use serde_json::{json, Value};
@@ -86,7 +87,7 @@ pub(crate) async fn login(credentials: Value) -> Result<Value> {
     Ok(json!({"username":name,"zone":zone}))
 }
 
-pub(crate) async fn tasks(call: TaskRequest) -> Result<Value> {
+pub(crate) async fn tasks(call: WorkspaceRequest) -> Result<Value> {
     let session = SESSION.read().await.clone().ok_or("UNAUTHENTICATED")?;
     // The first list request can invalidate the login cookie. Serialize each
     // exchange, including cookie rotation, without blocking a different login.
@@ -120,10 +121,10 @@ impl Session {
         result
     }
 
-    async fn send(&self, cookie: &mut SessionCookie, call: TaskRequest) -> Result<Value> {
+    async fn send(&self, cookie: &mut SessionCookie, call: WorkspaceRequest) -> Result<Value> {
         let response = cookie.send(call.request(&self.client)).await?;
         status(response.status())?;
-        let limit = if matches!(call, TaskRequest::List(_)) {
+        let limit = if matches!(call, WorkspaceRequest::List(_) | WorkspaceRequest::Plan(_)) {
             128 * 1024
         } else {
             4096
@@ -176,7 +177,7 @@ mod tests {
     #[test]
     fn tasks_require_login_and_map_session_expiry_to_a_safe_code() {
         assert_eq!(
-            tauri::async_runtime::block_on(super::tasks(super::TaskRequest::List(None))),
+            tauri::async_runtime::block_on(super::tasks(super::WorkspaceRequest::List(None))),
             Err("UNAUTHENTICATED")
         );
         for (code, error) in [

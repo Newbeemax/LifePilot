@@ -1,6 +1,14 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
-type Command = "login" | "list_tasks" | "create_task" | "update_task" | "transition_task";
+type Command =
+  | "login"
+  | "list_tasks"
+  | "create_task"
+  | "update_task"
+  | "transition_task"
+  | "load_plan"
+  | "confirm_plan"
+  | "language";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

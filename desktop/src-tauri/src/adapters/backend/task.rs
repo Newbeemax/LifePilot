@@ -4,14 +4,15 @@ use serde_json::{json, Value};
 
 const TASKS: &str = "http://127.0.0.1:18080/api/v1/tasks";
 
-pub(crate) enum TaskRequest {
+pub(crate) enum WorkspaceRequest {
+    Plan(super::plan::PlanRequest),
     List(Option<i64>),
     Create(Value),
     Update(i64, Value),
     Transition(i64, Value),
 }
 
-fn id(value: &Value) -> Option<i64> {
+pub(super) fn id(value: &Value) -> Option<i64> {
     let text = value.as_str()?;
     if text.len() > 19 || text.starts_with('0') || !text.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -68,11 +69,14 @@ fn task(value: &Value) -> bool {
         && fields(value)
 }
 
-impl TaskRequest {
+impl WorkspaceRequest {
     pub(crate) fn parse(command: &str, args: &Value) -> Option<Self> {
         let object = args.as_object()?;
         let count = object.len();
         match command {
+            "load_plan" | "confirm_plan" => {
+                super::plan::PlanRequest::parse(command, args).map(Self::Plan)
+            }
             "list_tasks" if count == 0 => Some(Self::List(None)),
             "list_tasks" if count == 1 => Some(Self::List(Some(id(&args["before"])?))),
             "create_task" if count == 4 && fields(args) => {
@@ -109,6 +113,7 @@ impl TaskRequest {
 
     pub(super) fn request(&self, client: &Client) -> RequestBuilder {
         let (builder, body) = match self {
+            Self::Plan(plan) => return plan.request(client),
             Self::List(None) => return client.get(TASKS),
             Self::List(Some(before)) => return client.get(format!("{TASKS}?before={before}")),
             Self::Create(body) => (client.post(TASKS), body),
@@ -122,6 +127,7 @@ impl TaskRequest {
 
     pub(super) fn response(&self, data: Value) -> Option<Value> {
         match self {
+            Self::Plan(plan) => plan.response(data),
             Self::List(_) => {
                 let items = data["items"].as_array()?;
                 let more = data["hasMore"].as_bool()?;
@@ -194,7 +200,7 @@ mod tests {
                 format!("/{LAST}/state"),
             ),
         ] {
-            let req = TaskRequest::parse(command, &args)
+            let req = WorkspaceRequest::parse(command, &args)
                 .ok_or("invalid request")?
                 .request(&client)
                 .build()?;
@@ -221,7 +227,7 @@ mod tests {
             "1?subject=2",
             "1/../sessions",
         ] {
-            assert!(TaskRequest::parse("list_tasks", &json!({"before":before})).is_none());
+            assert!(WorkspaceRequest::parse("list_tasks", &json!({"before":before})).is_none());
         }
         for args in [
             json!({"id":"1","expectedState":"active","state":"paused","token":"test"}),
@@ -229,7 +235,7 @@ mod tests {
             json!({"id":"1","state":"paused","expectedState":"wat"}),
             json!({"id":1,"state":"paused","expectedState":"active"}),
         ] {
-            assert!(TaskRequest::parse("transition_task", &args).is_none());
+            assert!(WorkspaceRequest::parse("transition_task", &args).is_none());
         }
         let sample = json!({"title":"demo","priority":2,"dueAt":null,"requestKey":KEY});
         for (name, value) in [
@@ -242,13 +248,13 @@ mod tests {
         ] {
             let mut args = sample.clone();
             args[name] = value;
-            assert!(TaskRequest::parse("create_task", &args).is_none());
+            assert!(WorkspaceRequest::parse("create_task", &args).is_none());
         }
     }
 
     #[test]
     fn pages_reject_unexpected_task_fields_and_project_only_cursor_data() {
-        let call = TaskRequest::List(None);
+        let call = WorkspaceRequest::List(None);
         let item = json!({"id":LAST,"title":"demo","state":"paused","dueAt":null,"priority":null,"suggested":2});
         let mut page = json!({"items":[item],"hasMore":false,"nextCursor":null});
         let mut extra = page.clone();

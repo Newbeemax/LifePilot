@@ -1,6 +1,9 @@
+import { useLanguage } from "../shared/language";
 import { useCallback, useState, type FormEvent } from "react";
-import { TaskWorkspace } from "../features/tasks/TaskWorkspace";
-import { tasks } from "../platform/tasks";
+import { Workspace } from "./Workspace";
+import { LanguageProvider } from "./LanguageProvider";
+import { LanguageSwitch } from "../shared/ui/LanguageSwitch";
+
 import { login } from "../platform/login";
 import { BrandMark } from "../shared/ui/BrandMark";
 import { Landscape } from "../shared/ui/Landscape";
@@ -13,7 +16,15 @@ const messages: Record<string, string> = {
   DEVICE_UNAVAILABLE: "本机凭据不可用，请重新启动后端和桌面应用。",
 };
 type AppProps = Readonly<{ version: string }>;
-export function App({ version }: AppProps) {
+export function App(props: AppProps) {
+  return (
+    <LanguageProvider>
+      <SignIn {...props} />
+    </LanguageProvider>
+  );
+}
+function SignIn({ version }: AppProps) {
+  const { t } = useLanguage();
   const [user, setUser] = useState<Awaited<ReturnType<typeof login>>>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -53,12 +64,7 @@ export function App({ version }: AppProps) {
   }
   if (user) {
     return (
-      <TaskWorkspace
-        api={tasks}
-        username={user.username}
-        zone={user.zone}
-        onSessionExpired={expire}
-      />
+      <Workspace username={user.username} zone={user.zone} onSessionExpired={expire} />
     );
   }
   return (
@@ -72,27 +78,30 @@ export function App({ version }: AppProps) {
         <span className="version">DESKTOP · {version}</span>
       </aside>
       <section className="entry">
-        <form onSubmit={submit} className="panel" aria-busy={pending}>
-          <h2>欢迎回来</h2>
-          <p>登录你的本地工作空间</p>
-          <label htmlFor="name">用户名</label>
+        <form noValidate onSubmit={submit} className="panel" aria-busy={pending}>
+          <div className="sign-heading">
+            <h2>{t("欢迎回来")}</h2>
+            <LanguageSwitch />
+          </div>
+          <p>{t("登录你的本地工作空间")}</p>
+          <label htmlFor="name">{t("用户名")}</label>
           <input
             id="name"
             name="username"
             autoComplete="username"
-            placeholder="输入用户名"
+            placeholder={t("输入用户名")}
             maxLength={64}
             required
             readOnly={pending}
           />
-          <label htmlFor="password">密码</label>
+          <label htmlFor="password">{t("密码")}</label>
           <div className="relative">
             <input
               id="password"
               name="password"
               type={visible ? "text" : "password"}
               autoComplete="current-password"
-              placeholder="输入密码"
+              placeholder={t("输入密码")}
               maxLength={128}
               required
               readOnly={pending}
@@ -100,7 +109,7 @@ export function App({ version }: AppProps) {
             <button
               className="eye"
               type="button"
-              aria-label={visible ? "隐藏密码" : "显示密码"}
+              aria-label={visible ? t("隐藏密码") : t("显示密码")}
               onClick={() => setVisible(!visible)}
             >
               <svg
@@ -121,11 +130,11 @@ export function App({ version }: AppProps) {
           </div>
           {error && (
             <div className="error" role="alert">
-              {error}
+              {t(error)}
             </div>
           )}
           <button className="submit" type="submit" disabled={pending}>
-            {pending ? "正在登录…" : "登录"}
+            {pending ? t("正在登录…") : t("登录")}
             {!pending && (
               <svg
                 width="20"
