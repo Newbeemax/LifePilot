@@ -192,6 +192,14 @@ pub(crate) async fn reminder<R: Runtime>(
 
 // Hidden WebViews can suspend timers. Only the native host polls when minimised or in the tray.
 pub(crate) fn monitor<R: Runtime>(app: AppHandle<R>) {
+    let activity_host = app.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        if activity_host.get_webview_window("main").is_none() {
+            break;
+        }
+        tauri::async_runtime::block_on(backend::sample_if_enabled());
+    });
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_secs(30));
         let Some(window) = app.get_webview_window("main") else {

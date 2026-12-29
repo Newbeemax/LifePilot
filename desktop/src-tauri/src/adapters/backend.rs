@@ -1,4 +1,5 @@
 use super::runtime::{HostRuntime, LocalApi};
+mod activity;
 mod plan;
 mod session;
 use session::SessionCookie;
@@ -15,6 +16,7 @@ struct Session {
     api: LocalApi,
     client: Client,
     cookie: Mutex<SessionCookie>,
+    sampling: std::sync::atomic::AtomicBool,
 }
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -89,10 +91,23 @@ pub(crate) async fn login(credentials: Value, runtime: HostRuntime) -> Result<Va
     }
     *SESSION.write().await = Some(Arc::new(Session {
         api: runtime.api,
+        sampling: false.into(),
         client,
         cookie,
     }));
     Ok(json!({"username":name,"zone":zone}))
+}
+
+// WebView timers may be suspended in the tray. A session owns its own polling switch.
+pub(crate) async fn sample_if_enabled() {
+    if SESSION
+        .read()
+        .await
+        .as_ref()
+        .is_some_and(|s| s.sampling.load(std::sync::atomic::Ordering::Acquire))
+    {
+        let _ = tasks(WorkspaceRequest::Activity(json!({"action":"tick"}))).await;
+    }
 }
 
 pub(crate) async fn tasks(call: WorkspaceRequest) -> Result<Value> {
@@ -108,7 +123,26 @@ pub(crate) async fn tasks(call: WorkspaceRequest) -> Result<Value> {
     {
         return Err("UNAUTHENTICATED");
     }
+    if let WorkspaceRequest::Activity(ref args) = call {
+        if !matches!(session.api, LocalApi::Desktop) {
+            return Err("UNAVAILABLE");
+        }
+        if matches!(args["action"].as_str(), Some("pause" | "clear" | "revoke")) {
+            session
+                .sampling
+                .store(false, std::sync::atomic::Ordering::Release);
+        }
+    }
+    let activity = matches!(call, WorkspaceRequest::Activity(_));
     let result = session.send(&mut cookie, call).await;
+    if activity {
+        if let Ok(view) = &result {
+            session.sampling.store(
+                view["running"] == true,
+                std::sync::atomic::Ordering::Release,
+            );
+        }
+    }
     let mut current = SESSION.write().await;
     session.finish(&mut current, result)
 }
@@ -137,7 +171,10 @@ impl Session {
     async fn send(&self, cookie: &mut SessionCookie, call: WorkspaceRequest) -> Result<Value> {
         let response = cookie.send(call.request(&self.client, self.api)).await?;
         status(response.status())?;
-        let limit = if matches!(call, WorkspaceRequest::List(_) | WorkspaceRequest::Plan(_)) {
+        let limit = if matches!(
+            call,
+            WorkspaceRequest::List(_) | WorkspaceRequest::Plan(_) | WorkspaceRequest::Activity(_)
+        ) {
             128 * 1024
         } else {
             4096
@@ -162,6 +199,7 @@ mod tests {
             );
             Ok(Arc::new(Session {
                 api: super::LocalApi::Compose,
+                sampling: false.into(),
                 client: Client::new(),
                 cookie: super::Mutex::new(super::SessionCookie::login(&headers)?),
             }))

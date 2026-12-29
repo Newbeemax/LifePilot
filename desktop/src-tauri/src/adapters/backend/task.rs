@@ -4,6 +4,7 @@ use reqwest::{header, Client, RequestBuilder};
 use serde_json::{json, Value};
 
 pub(crate) enum WorkspaceRequest {
+    Activity(Value),
     Reminder(Value),
     Transfer(String, String),
     Plan(super::plan::PlanRequest),
@@ -75,6 +76,7 @@ impl WorkspaceRequest {
         let object = args.as_object()?;
         let count = object.len();
         match command {
+            "activity" => super::activity::parse(args).map(Self::Activity),
             "reminder" => {
                 match args["action"].as_str()? {
                     "poll" | "mute" | "unmute" | "disable" | "enable" if count == 1 => {}
@@ -131,6 +133,7 @@ impl WorkspaceRequest {
     pub(super) fn request(&self, client: &Client, api: LocalApi) -> RequestBuilder {
         let tasks = api.tasks();
         let (builder, body) = match self {
+            Self::Activity(body) => (client.post(api.activity()), body),
             Self::Reminder(body) => (client.post(api.reminders()), body),
             // A local file picker and explicit restore confirmation take longer than ordinary requests.
             Self::Transfer(mode, locale) => {
@@ -152,6 +155,7 @@ impl WorkspaceRequest {
 
     pub(super) fn response(&self, data: Value) -> Option<Value> {
         match self {
+            Self::Activity(_) => super::activity::response(data),
             Self::Reminder(_) => {
                 let muted = data["muted"].as_bool()?;
                 let suggestions = data["suggestions"].as_bool()?;

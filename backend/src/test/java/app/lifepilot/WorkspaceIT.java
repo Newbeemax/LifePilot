@@ -110,6 +110,9 @@ class WorkspaceIT {
     @BeforeEach
     void emptyFixture() {
         assertThat(jdbc.queryForObject("SELECT DATABASE()", String.class)).isEqualTo("workspace_fixture");
+        jdbc.update("DELETE FROM activity_event");
+        jdbc.update("DELETE FROM daily_activity");
+        jdbc.update("DELETE FROM excluded_app");
         jdbc.update("DELETE FROM feedback");
         jdbc.update("DELETE FROM intervention");
         jdbc.update("DELETE FROM outcome");
@@ -120,6 +123,108 @@ class WorkspaceIT {
         jdbc.update("DELETE FROM consent");
         jdbc.update("DELETE FROM goal");
         jdbc.update("DELETE FROM local_profile");
+    }
+
+    @Autowired
+    app.lifepilot.ports.activity.ActivityRepository activity;
+
+    @Autowired
+    app.lifepilot.ports.workspace.WorkspaceRepository owners;
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void activityIsOptInAndNeverFillsGaps(CapturedOutput logs) {
+        workspaces.open(OWNER, MELBOURNE);
+        var now = new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-12-01T12:59:55Z"));
+        var clock = org.mockito.Mockito.mock(Clock.class);
+        org.mockito.Mockito.when(clock.instant()).thenAnswer(call -> now.get());
+        var currentApp = new java.util.concurrent.atomic.AtomicReference<>("editor.exe");
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var service = new app.lifepilot.application.activity.ActivityUseCase(
+                activity,
+                owners,
+                idle -> {
+                    assertThat(idle).isTrue();
+                    calls.incrementAndGet();
+                    return java.util.Optional.ofNullable(currentApp.get());
+                },
+                clock);
+        var controller = new app.lifepilot.api.activity.ActivityController(service);
+        var http = new org.springframework.mock.web.MockHttpServletRequest();
+        var session = new MockHttpSession();
+        session.setAttribute("verifiedAccount", OWNER);
+        http.setSession(session);
+        java.util.function.Consumer<String> run = action -> {
+            session.changeSessionId();
+            Boolean permit = action.equals("start") ? Boolean.TRUE : null;
+            controller.handle(
+                    http,
+                    new app.lifepilot.api.activity.ActivityController.Request(
+                            action,
+                            action.equals("exclude") ? "PRIVATE-FIXTURE.EXE" : null,
+                            null,
+                            permit,
+                            permit,
+                            permit));
+        };
+        run.accept("tick");
+        assertThat(calls.get()).isZero();
+        run.accept("exclude");
+        run.accept("start");
+        run.accept("tick");
+        now.set(now.get().plusSeconds(10));
+        run.accept("tick");
+        run.accept("tick");
+        var today = LocalDate.of(2026, 12, 2);
+        currentApp.set("private-fixture.exe");
+        now.set(now.get().plusSeconds(5));
+        run.accept("tick");
+        now.set(now.get().plusSeconds(5));
+        run.accept("tick");
+        currentApp.set("editor.exe");
+        now.set(now.get().plusSeconds(5));
+        run.accept("tick");
+        now.set(now.get().plusSeconds(50));
+        run.accept("tick");
+        currentApp.set(null);
+        now.set(now.get().plusSeconds(5));
+        run.accept("tick");
+        currentApp.set("editor.exe");
+        now.set(now.get().plusSeconds(5));
+        run.accept("tick");
+        now.set(now.get().plusSeconds(5));
+        service.handle(
+                new TaskUseCase.Actor(OWNER),
+                session.getCreationTime() + 1,
+                new app.lifepilot.application.activity.ActivityUseCase.Command("tick", null, null, null));
+        run.accept("pause");
+        var before = calls.get();
+        run.accept("tick");
+        assertThat(calls.get()).isEqualTo(before);
+        assertThat(activity.totals(today)).singleElement().satisfies(row -> assertThat(row.ms())
+                .isEqualTo(5000));
+        assertThat(activity.totals(today.minusDays(1))).singleElement().satisfies(row -> assertThat(row.ms())
+                .isEqualTo(5000));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM activity_event", Integer.class))
+                .isEqualTo(2);
+        assertThat(logs.getAll()).doesNotContain("private-fixture.exe");
+        run.accept("clear");
+        var midnight = Instant.parse("2026-12-01T13:00:00Z");
+        for (int i = 0; i < 2; i++)
+            app.lifepilot.domain.activity.ActivityTimeline.split(
+                            "editor.exe", midnight.minusSeconds(600), midnight.plusSeconds(600), MELBOURNE)
+                    .forEach(activity::record);
+        for (var day : List.of(today, today.minusDays(1)))
+            assertThat(activity.totals(day).getFirst().ms()).isEqualTo(600000);
+        activity.purge(today.plusDays(14));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM activity_event", Integer.class))
+                .isZero();
+        assertThat(activity.totals(today)).hasSize(1);
+        activity.purge(today.plusDays(90));
+        assertThat(activity.totals(today)).isEmpty();
+        run.accept("revoke");
+        assertThat(activity.permissions().foreground()).isFalse();
+        assertThat(activity.exclusions()).containsExactly("private-fixture.exe");
     }
 
     @Test

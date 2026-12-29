@@ -6,6 +6,7 @@ import { TaskWorkspace } from "../features/tasks/TaskWorkspace";
 import { PlanWorkspace } from "../features/plans/PlanWorkspace";
 import { tasks } from "../platform/tasks";
 import { Reminders } from "./Reminders";
+import { Activity } from "./Activity";
 import { Backup } from "./Backup";
 import { plans } from "../platform/plans";
 
@@ -61,6 +62,7 @@ export function Workspace({
             onStart={(id) => started.current?.(id)}
             onEdit={editDay}
           />
+          <Activity onSessionExpired={onSessionExpired} />
           <Backup onSessionExpired={onSessionExpired} />
           <LanguageSwitch />
           <span aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>

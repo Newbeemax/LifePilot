@@ -1,5 +1,9 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
+export function inDesktop() {
+  return isTauri();
+}
+
 type Command =
   | "login"
   | "list_tasks"
@@ -8,6 +12,7 @@ type Command =
   | "transition_task"
   | "load_plan"
   | "confirm_plan"
+  | "activity"
   | "reminder"
   | "transfer"
   | "language";
