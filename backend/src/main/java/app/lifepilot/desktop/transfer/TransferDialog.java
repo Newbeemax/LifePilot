@@ -10,7 +10,19 @@ import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /** Native dialogs keep passphrases and file paths out of IPC, HTTP and browser storage. */
-record TransferDialog(boolean zh) {
+public record TransferDialog(boolean zh) {
+    // Confined to the Swing event thread. Quitting must also dismiss modal file and password prompts.
+    private static JDialog active;
+    private static boolean stopping;
+
+    public static void shutdown() throws Exception {
+        if (java.awt.GraphicsEnvironment.isHeadless()) return;
+        SwingUtilities.invokeAndWait(() -> {
+            stopping = true;
+            if (active != null) active.dispose();
+        });
+    }
+
     // The WebView belongs to a different process. Keep the modal chooser above it.
     private JDialog anchor() {
         var window = new JDialog();
@@ -28,10 +40,13 @@ record TransferDialog(boolean zh) {
 
     private <T> T ui(java.util.function.Function<JDialog, T> call) throws Exception {
         var future = new FutureTask<T>(() -> {
+            if (stopping) throw new CancellationException();
             var parent = anchor();
+            active = parent;
             try {
                 return call.apply(parent);
             } finally {
+                active = null;
                 parent.dispose();
             }
         });

@@ -87,7 +87,9 @@ pub(super) fn handle<R: Runtime>(invoke: Invoke<R>) -> bool {
         let result = match action {
             Action::Language(change) => tauri::async_runtime::spawn_blocking(move || {
                 let dir = handle.path().app_config_dir().map_err(|_| "UNAVAILABLE")?;
-                Language::preference(&dir, change)
+                let result = Language::preference(&dir, change)?;
+                crate::tray::localize(&handle, result["value"] == "zh-CN");
+                Ok(result)
             })
             .await
             .unwrap_or(Err("UNAVAILABLE")),
