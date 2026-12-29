@@ -1,10 +1,10 @@
 # LifePilot  /  Frontend engineering standards  v0.1
 
-## 0.1.7   Implementation status
+## 0.1.8   Implementation status
 
 ### Task row and activity panel
 
-TaskApps manages links per task. Linking a tool leaves recording off. The Local activity panel requests separate consent for app names, intervals and optional idle detection.
+TaskApps manages links per task. Linking a tool leaves recording off. The Local activity panel requests separate consent for app names, intervals and optional idle detection. StepGroup preserves confirmation order. StepPicker appends eligible steps to the draft. Confirming the plan persists them.
 
 ### Check-in conditions
 

@@ -636,6 +636,12 @@
           "id": {
             "type": "string"
           },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "priority": {
             "type": [
               "integer",
@@ -657,6 +663,7 @@
         "required": [
           "dueAt",
           "id",
+          "parentId",
           "priority",
           "state",
           "suggested",

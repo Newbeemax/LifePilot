@@ -54,14 +54,15 @@ public class TaskController {
             @Size(max = 2000) @Schema(types = {"string", "null"}) String note) {}
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    @Schema(requiredProperties = {"id", "title", "state", "priority", "suggested", "dueAt"})
+    @Schema(requiredProperties = {"id", "title", "state", "priority", "suggested", "dueAt", "parentId"})
     public record TaskResponse(
             String id,
             String title,
             String state,
             @Schema(types = {"integer", "null"}) Integer priority,
             int suggested,
-            @Schema(types = {"string", "null"}) String dueAt) {
+            @Schema(types = {"string", "null"}) String dueAt,
+            @Schema(types = {"string", "null"}) String parentId) {
         static TaskResponse from(TaskUseCase.Result result) {
             return new TaskResponse(
                     result.id(),
@@ -69,7 +70,8 @@ public class TaskController {
                     result.state(),
                     result.priority(),
                     result.suggested(),
-                    result.dueAt() == null ? null : MILLIS.format(result.dueAt()));
+                    result.dueAt() == null ? null : MILLIS.format(result.dueAt()),
+                    result.parentId());
         }
     }
 

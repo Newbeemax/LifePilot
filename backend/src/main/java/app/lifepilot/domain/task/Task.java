@@ -7,7 +7,11 @@ import java.util.Locale;
 import java.util.Optional;
 
 /** Immutable snapshot. Only the domain decides which changes are legal for the current state. */
-public record Task(long id, Fields fields, State state) {
+public record Task(long id, Fields fields, State state, Long parentId) {
+    public Task(long id, Fields fields, State state) {
+        this(id, fields, state, null);
+    }
+
     public boolean editable() {
         return !state.closed();
     }

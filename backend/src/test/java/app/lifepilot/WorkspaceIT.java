@@ -59,6 +59,45 @@ class WorkspaceIT {
     TaskUseCase draftTasks;
 
     @Test
+    void stepsStayWithTheirParentAcrossPagesAndNeverCloseIt() {
+        workspaces.open(OWNER, UTC);
+        var actor = new TaskUseCase.Actor(OWNER);
+        draftTasks.confirm(
+                actor,
+                List.of(
+                        new TaskUseCase.Entry(UUID.randomUUID(), "Demo", null),
+                        new TaskUseCase.Entry(UUID.randomUUID(), "Draft", null),
+                        new TaskUseCase.Entry(UUID.randomUUID(), "Rehearse", null)),
+                true);
+        for (int i = 0; i < 49; i++) draftTasks.create(actor, UUID.randomUUID(), "Other " + i, null, null);
+        var first = draftTasks.list(actor, null);
+        assertThat(first.items()).hasSize(49);
+        var next = draftTasks.list(actor, Long.valueOf(first.nextCursor()));
+        assertThat(next.nextCursor()).isNull();
+        assertThat(next.items()).extracting(TaskUseCase.Result::title).containsExactly("Rehearse", "Draft", "Demo");
+        var root = next.items().getLast();
+        assertThat(root.parentId()).isNull();
+        for (var step : next.items().subList(0, 2)) {
+            long id = Long.parseLong(step.id());
+            assertThat(step.parentId()).isEqualTo(root.id());
+            assertThat(draftTasks
+                            .edit(actor, id, "pending", step.title() + "!", null, null)
+                            .parentId())
+                    .isEqualTo(root.id());
+            assertThat(draftTasks
+                            .transition(actor, id, "pending", "completed", null)
+                            .parentId())
+                    .isEqualTo(root.id());
+        }
+        assertThat(draftTasks
+                        .list(actor, Long.valueOf(first.nextCursor()))
+                        .items()
+                        .getLast()
+                        .state())
+                .isEqualTo("pending");
+    }
+
+    @Test
     void confirmIsAtomicAndNeverReparentsOnRetry() {
         workspaces.open(OWNER, UTC);
         var actor = new TaskUseCase.Actor(OWNER);

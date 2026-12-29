@@ -74,6 +74,7 @@ it("keeps create retries, explicit nulls and page cursors consistent with the ta
   expect([...TaskResponse.required].sort()).toEqual([
     "dueAt",
     "id",
+    "parentId",
     "priority",
     "state",
     "suggested",
@@ -84,6 +85,7 @@ it("keeps create retries, explicit nulls and page cursors consistent with the ta
     "items",
     "nextCursor",
   ]);
+  expect(TaskResponse.properties.parentId.type).toEqual(["string", "null"]);
   expect(TaskResponse.properties.id.type).toBe("string");
   expect(TaskResponse.properties.priority.type).toContain("null");
   expect(TaskResponse.properties.dueAt.type).toContain("null");

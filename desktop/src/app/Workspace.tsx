@@ -30,11 +30,20 @@ export function Workspace({
   const [dirty, setDirty] = useState(false);
   const [revision, setRevision] = useState(0);
   const started = useRef<((id: string) => void) | null>(null);
+  const [goal, setGoal] = useState<string>();
+  const chooseGoal = useRef<((id: string) => void) | null>(null);
+  function planSteps(id: string) {
+    if (!dirty) setTarget(undefined);
+    setGoal(id);
+    chooseGoal.current?.(id);
+    setPlanning(true);
+  }
   const [target, setTarget] = useState<{ day: string; key: number }>();
   function refresh() {
     setRevision((n) => n + 1);
   }
   function editDay(day: string) {
+    setGoal(undefined);
     if (!dirty) setTarget((prev) => ({ day, key: (prev?.key ?? 0) + 1 }));
     setPlanning(true);
   }
@@ -88,6 +97,7 @@ export function Workspace({
           drafts={(saved, disabled) => (
             <TaskDrafts disabled={disabled} saved={saved} expired={onSessionExpired} />
           )}
+          planSteps={planSteps}
           started={started}
           onApps={setAppTask}
           onChange={refresh}
@@ -101,6 +111,8 @@ export function Workspace({
         <div hidden={!planning}>
           <PlanWorkspace
             key={target?.key}
+            initialGoal={goal}
+            chooseGoal={chooseGoal}
             initialDay={target?.day}
             onSaved={refresh}
             active={planning}

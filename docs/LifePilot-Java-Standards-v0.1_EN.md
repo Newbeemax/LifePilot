@@ -2,7 +2,7 @@
 
 ## 01   Technical baseline and scope
 
-The 0.1.7 desktop profile checks local login and workspace ownership. DraftPreview calls local inference outside database transactions. Results are session-bound and expire after 60 seconds.
+The 0.1.8 desktop profile checks local login and workspace ownership. DraftPreview calls local inference outside database transactions. Results are session-bound and expire after 60 seconds. Task pages use descending IDs. A split group crossing the page boundary moves to the next page as a unit.
 
 |Area|Decision|Constraint and rationale|
 |---|---|---|

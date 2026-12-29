@@ -1,10 +1,10 @@
 # LifePilot  /  Communication contracts  v0.1
 
-## 0.1.7   Implementation status
+## 0.1.8   Implementation status
 
 ### Active channels
 
-The main window has 13 IPC commands. The draft command targets POST /api/v1/drafts in the installed app. Both device and session checks apply. Development uses port 18080 and installed builds use 18081.
+The main window has 13 IPC commands. The draft command targets POST /api/v1/drafts in the installed app. Both device and session checks apply. Development uses port 18080 and installed builds use 18081. TaskResponse.parentId is a required decimal string or null. Ordinary create and edit requests cannot set it.
 
 ### Installed app only
 

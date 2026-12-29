@@ -7,12 +7,15 @@ import { TaskDraft } from "./TaskDraft";
 import { TaskForm } from "./TaskForm";
 import { TaskRow, type Editor } from "./TaskRow";
 import { Icon } from "./TaskIcon";
+import { TaskGroups } from "../../shared/TaskGroups";
+import { StepGroup } from "./StepGroup";
 import "./tasks.css";
 
 export type { Task, TaskApi, TaskInput } from "../../shared/tasks";
 
 type Props = Readonly<{
   drafts?: (saved: () => void, disabled: boolean) => React.ReactNode;
+  planSteps?: ((id: string) => void) | undefined;
   onApps?: ((task: Task) => void) | undefined;
   started?: Ref<(id: string) => void>;
   onChange?: () => void;
@@ -61,6 +64,7 @@ export function TaskWorkspace({
   started,
   drafts,
   onApps,
+  planSteps,
   onChange,
   onPlan,
 }: Props) {
@@ -159,6 +163,22 @@ export function TaskWorkspace({
     setError("");
   }
   const shown = list.select(filter);
+  const visible = new Set(shown.map((task) => task.id));
+  const groups = new TaskGroups(tasks);
+  const renderRow = (task: Task) => (
+    <TaskRow
+      key={task.id}
+      task={task}
+      onApps={onApps}
+      api={api}
+      editor={editor}
+      busy={busy}
+      change={change}
+      setEditor={setEditor}
+      onPlan={onPlan}
+      closeEditor={closeEditor}
+    />
+  );
   const today = new Intl.DateTimeFormat(locale, {
     month: "long",
     day: "numeric",
@@ -236,20 +256,21 @@ export function TaskWorkspace({
         </div>
       )}
       <ul className="lp-list" aria-busy={busy}>
-        {shown.map((task) => (
-          <TaskRow
-            key={task.id}
-            task={task}
-            onApps={onApps}
-            api={api}
-            editor={editor}
-            busy={busy}
-            change={change}
-            setEditor={setEditor}
-            onPlan={onPlan}
-            closeEditor={closeEditor}
-          />
-        ))}
+        {groups.roots.map((root) => {
+          const steps = groups.steps(root.id);
+          if (!steps.length) return visible.has(root.id) ? renderRow(root) : null;
+          return (
+            <StepGroup
+              key={root.id + filter}
+              root={root}
+              steps={steps}
+              visible={visible}
+              locked={busy || !!editor}
+              planSteps={planSteps}
+              renderRow={renderRow}
+            />
+          );
+        })}
       </ul>
       {cursor && (
         <button

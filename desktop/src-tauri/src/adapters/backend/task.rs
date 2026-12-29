@@ -66,7 +66,10 @@ fn fields(value: &Value) -> bool {
 }
 
 fn task(value: &Value) -> bool {
-    value.as_object().is_some_and(|o| o.len() == 6)
+    value.as_object().is_some_and(|o| o.len() == 7)
+        && value.get("parentId").is_some_and(|parent| {
+            parent.is_null() || (id(parent).is_some() && parent != &value["id"])
+        })
         && id(&value["id"]).is_some()
         && state(&value["state"])
         && priority(&value["suggested"])
@@ -352,9 +355,22 @@ mod tests {
     }
 
     #[test]
+    fn parent_is_read_only_and_cannot_reference_self() {
+        let mut item = json!({"id":LAST,"parentId":"1","title":"demo","state":"pending","dueAt":null,"priority":null,"suggested":2});
+        assert!(task(&item));
+        for bad in [json!(LAST), json!(1), json!("0"), json!("abc")] {
+            item["parentId"] = bad;
+            assert!(!task(&item));
+        }
+        let body =
+            json!({"requestKey":KEY,"title":"demo","priority":null,"dueAt":null,"parentId":"1"});
+        assert!(WorkspaceRequest::parse("create_task", &body).is_none());
+    }
+
+    #[test]
     fn pages_reject_unexpected_task_fields_and_project_only_cursor_data() {
         let call = WorkspaceRequest::List(None);
-        let item = json!({"id":LAST,"title":"demo","state":"paused","dueAt":null,"priority":null,"suggested":2});
+        let item = json!({"id":LAST,"parentId":null,"title":"demo","state":"paused","dueAt":null,"priority":null,"suggested":2});
         let mut page = json!({"items":[item],"hasMore":false,"nextCursor":null});
         let mut extra = page.clone();
         extra["secret"] = json!("private");

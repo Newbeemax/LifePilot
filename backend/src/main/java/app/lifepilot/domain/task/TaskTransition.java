@@ -8,7 +8,7 @@ public final class TaskTransition {
 
     TaskTransition(Task before, Task.State next, String note) {
         this.before = before;
-        this.after = new Task(before.id(), before.fields(), next);
+        this.after = new Task(before.id(), before.fields(), next, before.parentId());
         this.note = note;
     }
 

@@ -153,3 +153,43 @@ it("handles an expired session without echoing private response details", async 
   await waitFor(() => expect(expired).toHaveBeenCalledOnce());
   expect(screen.queryByText(/UNAUTHENTICATED/)).not.toBeInTheDocument();
 });
+
+it("groups steps in confirmation order, distinguishes cancellations and leaves the goal open", async () => {
+  const goal = { ...task, id: "9007199254740992", title: "演示" };
+  const one = { ...task, id: "9007199254740993", parentId: goal.id, title: "写讲稿" };
+  const two = { ...task, id: "9007199254740994", parentId: goal.id, title: "彩排" };
+  const skip = {
+    ...task,
+    id: "9007199254740995",
+    parentId: goal.id,
+    title: "打印",
+    state: "cancelled" as const,
+  };
+  const { api } = setup(
+    vi
+      .fn<TaskApi["list"]>()
+      .mockResolvedValue({ ...page, items: [skip, two, one, goal] }),
+  );
+  await screen.findByText("写讲稿");
+  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+    "演示",
+    "写讲稿",
+    "彩排",
+  ]);
+  expect(screen.getByText("1 步已取消")).toBeVisible();
+  click("收起 演示");
+  expect(screen.queryByText("彩排")).toBeNull();
+  click("展开 演示");
+  for (const step of [one, two]) {
+    api.transition.mockResolvedValueOnce({ ...step, state: "completed" });
+    click("记录结果 " + step.title);
+    click("确认");
+    await waitFor(() => expect(screen.queryByText(step.title)).toBeNull());
+  }
+  expect(screen.getByText("2/3 步已完成")).toBeVisible();
+  expect(button("记录结果 演示")).toBeEnabled();
+  expect(api.transition).toHaveBeenCalledTimes(2);
+  click("已结束");
+  expect(screen.getByText("演示 · 待办")).toBeVisible();
+  expect(screen.getByText("打印")).toBeVisible();
+});

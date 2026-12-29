@@ -7,6 +7,7 @@ vi.mock("@tauri-apps/api/core", () => ({ isTauri: () => true, invoke }));
 const task: Task = {
   id: "9223372036854775807",
   title: "准备讲稿",
+  parentId: null,
   state: "pending",
   priority: null,
   suggested: 2,
@@ -103,6 +104,8 @@ it("rejects unsafe IDs, invalid fields and nonadvancing pages", async () => {
     { ...task, id: 123 },
     { ...task, id: "9223372036854775808" },
     { ...task, dueAt: "tomorrow" },
+    { ...task, parentId: task.id },
+    { ...task, parentId: 1 },
     { ...task, state: "removed" },
     { ...task, priority: 9 },
   ]) {
