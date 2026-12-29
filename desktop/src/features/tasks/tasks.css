@@ -365,3 +365,79 @@
     margin: 5px auto 1px;
   }
 }
+
+.lp-heading {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.lp-list .lp-group {
+  background: #f1f8f6;
+  border-color: #bfdbd4;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.lp-group .step-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: #456e67;
+  font-size: 13px;
+  padding: 7px 14px 7px 6px;
+}
+.step-summary progress {
+  width: 78px;
+  height: 7px;
+  border: none;
+  accent-color: #087864;
+}
+.step-summary progress::-webkit-progress-bar {
+  background: #d9e8e4;
+  border-radius: 8px;
+}
+.step-summary progress::-webkit-progress-value {
+  background: #108473;
+  border-radius: 8px;
+}
+.step-summary .step-plan {
+  margin-left: auto;
+  background: white;
+  border: 1px solid var(--line);
+}
+.lp-group .step-context {
+  padding: 8px 18px 13px;
+  color: #44635e;
+  font-size: 14px;
+}
+.lp-group .step-root > li {
+  border-radius: 0;
+  margin: 0;
+  border-width: 1px 0;
+}
+.lp-group .step-items {
+  list-style: decimal outside;
+  padding: 10px 10px 2px 42px;
+}
+.lp-group .step-items > li {
+  background: transparent;
+  border: none;
+}
+.step-items > li::marker {
+  color: #387c71;
+  font-size: 13px;
+  font-weight: 600;
+}
+.step-items .lp-row {
+  padding: 11px 12px;
+}
+@media (max-width: 620px) {
+  .lp-group .step-items {
+    padding-left: 30px;
+  }
+  .step-summary progress {
+    width: 42px;
+  }
+  .step-items .lp-row {
+    flex-wrap: wrap;
+  }
+}

@@ -199,6 +199,7 @@ export interface components {
     TaskResponse: {
       dueAt: string | null;
       id: string;
+      parentId: string | null;
       /** Format: int32 */
       priority: number | null;
       state: string;

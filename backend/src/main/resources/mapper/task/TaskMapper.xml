@@ -8,9 +8,10 @@
             <arg column="state" javaType="string"/>
             <arg column="manual" javaType="integer"/>
             <arg column="due_at" javaType="java.time.LocalDateTime"/>
+            <arg column="parent_id" javaType="java.lang.Long"/>
         </constructor>
     </resultMap>
-    <sql id="fields">id, title, state, manual, due_at</sql>
+    <sql id="fields">id, title, state, manual, due_at, parent_id</sql>
     <select id="list" resultMap="task">
         SELECT <include refid="fields"/> FROM task
         <if test="before != null">WHERE id &lt; #{before}</if>

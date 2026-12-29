@@ -1,14 +1,14 @@
 # LifePilot
 
-LifePilot is a local-first Windows desktop app for managing tasks and planning each day. Version 0.1.7 adds editable task drafts from natural language. You decide when a task is complete.
+LifePilot is a local-first Windows desktop app for managing tasks and planning each day. Version 0.1.8 groups steps by goal and lets you plan selected steps. You decide when a task is complete.
 
-LifePilot 是一款本地优先的 Windows 桌面执行助手。0.1.7 版支持从自然语言提取任务和拆解目标。任务成果始终由用户确认。
+LifePilot 是一款本地优先的 Windows 桌面执行助手。0.1.8 版支持按主任务查看执行进度并将所选步骤加入每日计划。任务成果始终由用户确认。
 
 ## Windows installer prototype / Windows 安装原型
 
-The Windows x64 installer (0.1.7) bundles Java 21 and MySQL 8.4. Users do not need to install Java, MySQL or Docker. Setup needs internet access if WebView2 is missing. On first launch, create a local account. LifePilot manages a private database for the current Windows user. The optional local AI companion currently requires Docker.
+The Windows x64 installer (0.1.8) bundles Java 21 and MySQL 8.4. Users do not need to install Java, MySQL or Docker. Setup needs internet access if WebView2 is missing. On first launch, create a local account. LifePilot manages a private database for the current Windows user. The optional local AI companion currently requires Docker.
 
-Windows x64 安装原型（0.1.7）内置 Java 21 和 MySQL 8.4，用户无需自行安装 Java、MySQL 或 Docker。若缺少 WebView2，安装时需要联网。首次启动时创建本地账户，应用为当前 Windows 用户管理独立数据库。当前可选的本地 AI 扩展需要 Docker。
+Windows x64 安装原型（0.1.8）内置 Java 21 和 MySQL 8.4，用户无需自行安装 Java、MySQL 或 Docker。若缺少 WebView2，安装时需要联网。首次启动时创建本地账户，应用为当前 Windows 用户管理独立数据库。当前可选的本地 AI 扩展需要 Docker。
 
 Build with `./Build-Installer.ps1` on a Windows x64 build machine. Rerun setup to recover an interrupted installation. Rollback covers program files only. The prototype supports one local account and validates existing schemas. Automatic schema upgrades remain pending.
 
@@ -58,11 +58,27 @@ For an optional check-in, explicitly select a different executable. After using 
 
 可为每项任务另行指定一款提醒应用。使用关联工具后直接切换到该应用并连续停留 5 分钟，才会出现询问。需同时开启记录和空闲检测。未指定的应用、采样中断、空闲、多任务同时执行和免打扰都会中断判断。每次任务执行至多提醒一次，跨任务冷却 30 分钟。确认或纠正提醒都不会写入成果。
 
+### Goals and daily plans / 主子任务与每日计划
+
+**Plan steps** opens the daily plan with the goal selected. Choose a date, select steps, then use **Add selected steps**. This appends untimed rows in the original order. Closed steps, steps already on that day and those deferred in the current draft are skipped. Existing time slots remain unchanged. If the selection would exceed 100 entries, reduce it before adding. **Add goal only** schedules the parent separately. Only **Confirm plan** writes changes. A cancelled step counts separately from completed steps. The user decides the goal outcome.
+
+在任务组选择 **安排步骤**，打开每日计划并定位到该主任务。选定日期后勾选步骤，点击 **加入所选步骤**，按拆解顺序追加未定时条目。已结束、当天已安排和本次草稿中已改期的步骤会跳过，原有时间段保持不变。若总数超过 100 项，需减少勾选数量。**仅加主任务** 可单独安排主任务。仅点击 **确认计划** 后写入数据库。已取消步骤单独统计，主任务成果由用户确认。
+
+```mermaid
+flowchart LR
+  A[Goal / 主任务] --> B[Steps / 执行步骤]
+  B --> C[Selection / 勾选]
+  C --> D[Day draft / 当日草稿]
+  D -->|Confirm / 确认| E[Saved plan / 已保存计划]
+  D -->|Discard / 放弃| F[Unchanged / 保留原计划]
+  B -->|User feedback / 用户反馈| G[Progress / 步骤进度]
+```
+
 ### AI task drafts / AI 任务草稿
 
-In the installed Windows app, open **Tasks → AI task drafts**. **Extract tasks** creates a preview of independent items. **Break down a goal** proposes a goal and its steps. Review the original note alongside the titles. Edit, add or remove rows and set any deadlines in device time. **Confirm creation** saves up to eight pending tasks together. Steps link to the goal through `parent_id` and appear individually in the task list. Completing a step never completes its parent. **Draft manually** accepts one line per task without a model.
+In the installed Windows app, open **Tasks → AI task drafts**. **Extract tasks** creates a preview of independent items. **Break down a goal** proposes a goal and its steps. Review the original note alongside the titles. Edit, add or remove rows and set any deadlines in device time. **Confirm creation** saves up to eight pending tasks together. Steps link to the goal through `parent_id` and appear under it in confirmation order. Completing a step never completes its parent. **Draft manually** accepts one line per task without a model.
 
-在 Windows 安装版选择 **任务 → AI 任务草稿**。**提取任务**生成独立事项预览，**拆解目标**生成主任务和执行步骤。对照原文增删、修改标题，并按本机时间手动填写截止时间。**确认创建**一次保存最多 8 项待办。步骤通过 `parent_id` 关联主任务，列表按单项展示。完成步骤不会自动完成主任务。无模型时可选 **手动整理**，每行一项。
+在 Windows 安装版选择 **任务 → AI 任务草稿**。**提取任务**生成独立事项预览，**拆解目标**生成主任务和执行步骤。对照原文增删、修改标题，并按本机时间手动填写截止时间。**确认创建**一次保存最多 8 项待办。步骤通过 `parent_id` 关联主任务，列表可展开或收起步骤。完成步骤不会自动完成主任务。无模型时可选 **手动整理**，每行一项。
 
 The optional companion needs Docker Desktop in Linux container mode and the `lifepilot_ollama_models` volume. Follow **First setup only** under **Local Qwen tool suggestions** to download `qwen3.5:4b` once. From the repository root in PowerShell 7, run **one** start command. The EXE contains neither the model nor this companion.
 

@@ -38,7 +38,8 @@ public class TaskUseCase {
         }
     }
 
-    public record Result(String id, String title, String state, Integer priority, int suggested, Instant dueAt) {}
+    public record Result(
+            String id, String title, String state, Integer priority, int suggested, Instant dueAt, String parentId) {}
 
     public record Page(List<Result> items, String nextCursor) {}
 
@@ -63,7 +64,8 @@ public class TaskUseCase {
                     task.state().value(),
                     fields.priority(),
                     suggestion(fields),
-                    fields.dueAt());
+                    fields.dueAt(),
+                    task.parentId() == null ? null : task.parentId().toString());
         }
     }
 
@@ -77,8 +79,18 @@ public class TaskUseCase {
     public Page list(Actor actor, Long before) {
         var context = authorize(actor);
         var rows = tasks.list(before, PAGE_SIZE + 1);
-        var items = rows.stream().limit(PAGE_SIZE).map(context::result).toList();
-        return new Page(items, rows.size() > PAGE_SIZE ? items.getLast().id() : null);
+        // Split batches are inserted consecutively, parent first. In descending ID order
+        // a trailing block of steps belongs with its goal on the next page.
+        int count = Math.min(rows.size(), PAGE_SIZE);
+        if (rows.size() > count && rows.get(count - 1).parentId() != null) {
+            Long group = rows.get(count - 1).parentId();
+            int boundary = count;
+            while (boundary > 0 && group.equals(rows.get(boundary - 1).parentId())) boundary--;
+            // Always advance even for imported data with more than one page of steps.
+            if (boundary > 0) count = boundary;
+        }
+        var items = rows.stream().limit(count).map(context::result).toList();
+        return new Page(items, rows.size() > count ? items.getLast().id() : null);
     }
 
     /** A retried draft cannot replace the current fields of a previously saved task. */
@@ -139,7 +151,7 @@ public class TaskUseCase {
         if (!task.editable()) throw new Conflict();
         var fields = new Task.Fields(title, priority, dueAt);
         if (!task.fields().equals(fields)) tasks.edit(id, fields, context.suggestion(fields));
-        return context.result(new Task(id, fields, task.state()));
+        return context.result(new Task(id, fields, task.state(), task.parentId()));
     }
 
     /** A stale request must not start a new timer or record a second outcome. */
