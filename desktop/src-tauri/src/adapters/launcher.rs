@@ -9,7 +9,10 @@ use std::{
 pub(crate) struct BackendProcess(Child);
 
 impl BackendProcess {
-    pub(crate) fn start(runtime: &HostRuntime) -> Result<Option<Self>, &'static str> {
+    pub(crate) fn start(
+        runtime: &HostRuntime,
+        background: bool,
+    ) -> Result<Option<Self>, &'static str> {
         if matches!(runtime.api, LocalApi::Compose) {
             return Ok(None);
         }
@@ -56,7 +59,12 @@ impl BackendProcess {
             .current_dir(&bundle)
             .args(["-Djava.awt.headless=false", "-Xmx256m", "-jar"])
             .arg(jar)
-            .arg("--installed-desktop")
+            // Only an existing account can start silently. First-run provisioning is interactive.
+            .arg(if background {
+                "--managed-desktop"
+            } else {
+                "--installed-desktop"
+            })
             .env("LIFEPILOT_RUNTIME_DIR", &runtime.directory)
             .env("LIFEPILOT_MYSQL_HOME", mysql)
             .env("LIFEPILOT_MIGRATIONS_DIR", db)

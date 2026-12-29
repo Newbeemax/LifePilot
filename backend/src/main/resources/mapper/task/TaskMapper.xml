@@ -45,6 +45,7 @@
         VALUES (#{id}, #{decision}, #{note,jdbcType=VARCHAR}, #{at})
     </insert>
     <update id="withdraw">
-        UPDATE intervention SET status = 'withdrawn' WHERE task_id = #{id} AND status = 'queued'
+        UPDATE intervention SET status = 'withdrawn' WHERE task_id = #{id} AND (status = 'queued' OR
+            (status = 'shown' AND NOT EXISTS (SELECT 1 FROM feedback f WHERE f.prompt_id=intervention.id)))
     </update>
 </mapper>

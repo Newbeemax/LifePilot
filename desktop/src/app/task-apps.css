@@ -1,0 +1,65 @@
+.lp-work .task-apps-button {
+  font-size: 12px;
+  min-height: 24px;
+  padding: 0 4px;
+  gap: 4px;
+}
+.lp-work .task-apps {
+  max-height: 90vh;
+  overflow: auto;
+  width: min(510px, 94vw);
+}
+.task-apps header,
+.task-apps form,
+.apps-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  align-items: center;
+}
+.task-apps fieldset {
+  min-width: 0;
+  border: 0;
+}
+.task-apps h3,
+.apps-item strong {
+  font-weight: 650;
+}
+.task-apps section {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.task-apps section p {
+  color: #496b65;
+  font-size: 13px;
+  margin: 8px 0;
+}
+.task-apps .apps-title,
+.task-apps .apps-item {
+  overflow-wrap: anywhere;
+}
+.task-apps .apps-item {
+  background: #f0f7f5;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  padding-left: 10px;
+}
+.task-apps .apps-tip {
+  padding: 10px;
+  border-radius: 8px;
+  background: #fff6da;
+}
+.task-apps .apps-duration {
+  font-variant-numeric: tabular-nums;
+}
+.task-apps form input {
+  border: 1px solid #abc9c1;
+  border-radius: 9px;
+  padding: 7px 10px;
+  min-width: 0;
+  flex: 1 1 150px;
+}
+.task-apps [role="alert"] {
+  color: #953521;
+}

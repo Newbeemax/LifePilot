@@ -14,7 +14,8 @@ assert int(status["NoNewPrivs"]) == 1
 assert not Path("/run/secrets").exists()
 assert not Path("/app/tests").exists()
 assert not Path("/app/requirements-dev.txt").exists()
-assert all(find_spec(module) is None for module in ("ruff", "mypy", "pytest", "httpx2"))
+assert all(find_spec(module) is None for module in ("ruff", "mypy", "pytest", "pluggy"))
+assert find_spec("httpx2") is not None  # Production HTTP client for the local adapter.
 
 connection = HTTPConnection("127.0.0.1", 8000, timeout=4)
 try:

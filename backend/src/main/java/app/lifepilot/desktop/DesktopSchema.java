@@ -35,6 +35,8 @@ final class DesktopSchema {
                 + account("lp_migrator", migration, fresh)
                 + account("lp_runtime", runtime, fresh)
                 + account("lp_stop", stop, fresh)
+                // The staging schema is disposable. The live schema still grants DML per table only.
+                + "GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES ON lifepilotpreview.* TO 'lp_runtime'@'127.0.0.1';\n"
                 + "GRANT SHUTDOWN ON *.* TO 'lp_stop'@'127.0.0.1';\n"
                 + "GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX, REFERENCES, DROP ON lifepilot.* TO 'lp_migrator'@'127.0.0.1' WITH GRANT OPTION;\n";
     }

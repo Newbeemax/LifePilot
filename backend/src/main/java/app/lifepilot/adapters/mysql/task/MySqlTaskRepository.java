@@ -55,7 +55,7 @@ class MySqlTaskRepository implements TaskRepository {
         if (change.startsSession()) requireOne(mapper.startSession(id, time));
         if (change.endsSession()) requireOne(mapper.closeSession(id, time));
         if (change.decision() != null) requireOne(mapper.recordOutcome(id, change.decision(), change.note(), time));
-        if (change.withdrawsReminders()) mapper.withdraw(id);
+        if (change.withdrawsReminders() || change.startsSession()) mapper.withdraw(id);
     }
 
     private static LocalDateTime utc(Instant instant) {

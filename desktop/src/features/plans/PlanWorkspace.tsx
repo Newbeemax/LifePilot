@@ -8,6 +8,8 @@ import { PlanRow } from "./PlanRow";
 import "./plans.css";
 
 type Props = {
+  initialDay?: string | undefined;
+  onSaved?: () => void;
   active: boolean;
   api: PlanApi;
   tasks: TaskApi;
@@ -34,6 +36,8 @@ function expiry(e: unknown) {
 }
 /** Only the confirm action writes to MySQL. The second day is read before previewing a move. */
 export function PlanWorkspace({
+  initialDay,
+  onSaved,
   active,
   api,
   tasks,
@@ -43,7 +47,7 @@ export function PlanWorkspace({
 }: Props) {
   const { text: l, locale, t } = useLanguage();
   const today = dayInZone(zone);
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useState(initialDay ?? today);
   const [reload, setReload] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [selected, setSelected] = useState("");
@@ -206,6 +210,7 @@ export function PlanWorkspace({
       if (!current) throw new Error("UNAVAILABLE");
       update(new PlanDraft(current), null);
       setSaved(true);
+      onSaved?.();
     });
   }
   const dateLabel = new Intl.DateTimeFormat(locale, {

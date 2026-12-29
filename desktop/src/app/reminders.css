@@ -1,0 +1,127 @@
+.lp-work .notice-toggle {
+  padding: 0 7px;
+}
+.lp-head .notice-toggle svg {
+  height: 20px;
+  width: 20px;
+}
+.notice-tools {
+  position: relative;
+}
+.notice-settings,
+.notice-card,
+.notice-message {
+  z-index: 6;
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 9px 36px #11393420;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  padding: 18px;
+  border-radius: 16px;
+  letter-spacing: normal;
+}
+.notice-settings {
+  position: absolute;
+  right: -80px;
+  top: 43px;
+  width: min(290px, 85vw);
+  z-index: 7;
+}
+.notice-settings label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 12px 0;
+  cursor: pointer;
+}
+.notice-settings input {
+  accent-color: var(--color-brand);
+  width: 16px;
+  height: 16px;
+}
+.notice-settings p,
+.notice-card p {
+  color: var(--subtle);
+  font-size: 13px;
+}
+.notice-area:not(:empty) {
+  width: min(88%, 800px);
+  margin: 18px auto 0;
+}
+.notice-area:not(:empty) ~ div .lp-body {
+  padding-top: 16px;
+}
+.notice-card,
+.notice-message {
+  position: relative;
+  z-index: auto;
+  box-shadow: 0 3px 10px #17393408;
+  background: #ffffffdc;
+  padding: 14px 44px 14px 18px;
+  border-left: 4px solid #238475;
+}
+.notice-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.notice-card > div:first-child {
+  flex: 1 1 245px;
+  min-width: 0;
+}
+.lp-work .notice-buttons .notice-close {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  color: var(--subtle);
+}
+.lp-alternatives {
+  background: #f2f8f6;
+  border-radius: 12px;
+  padding: 12px;
+  margin: 8px 0;
+}
+.lp-alternatives p {
+  font-size: 14px;
+  color: var(--subtle);
+}
+.notice-card strong {
+  display: block;
+  overflow-wrap: anywhere;
+  max-height: 3em;
+  overflow: auto;
+  font-size: 16px;
+  margin-bottom: 5px;
+}
+.notice-buttons {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.lp-work .notice-buttons button {
+  padding: 0 9px;
+  font-size: 13px;
+}
+.lp-work .notice-buttons button:first-child {
+  background: #09665e;
+  color: white;
+}
+.notice-message {
+  pointer-events: none;
+}
+@media (max-width: 530px) {
+  .notice-area:not(:empty) {
+    width: calc(100% - 36px);
+  }
+  .lp-work .notice-toggle {
+    padding: 0 3px;
+  }
+  .lp-head {
+    padding: 0 12px;
+  }
+}

@@ -110,8 +110,13 @@ class WorkspaceIT {
     @BeforeEach
     void emptyFixture() {
         assertThat(jdbc.queryForObject("SELECT DATABASE()", String.class)).isEqualTo("workspace_fixture");
+        jdbc.update("DELETE FROM activity_event");
+        jdbc.update("DELETE FROM daily_activity");
+        jdbc.update("DELETE FROM excluded_app");
+        jdbc.update("DELETE FROM feedback");
         jdbc.update("DELETE FROM intervention");
         jdbc.update("DELETE FROM outcome");
+        jdbc.update("DELETE FROM task_app");
         jdbc.update("DELETE FROM task_session");
         jdbc.update("DELETE FROM plan_item");
         jdbc.update("DELETE FROM daily_plan");
@@ -119,6 +124,193 @@ class WorkspaceIT {
         jdbc.update("DELETE FROM consent");
         jdbc.update("DELETE FROM goal");
         jdbc.update("DELETE FROM local_profile");
+    }
+
+    @Autowired
+    app.lifepilot.ports.activity.ActivityRepository activity;
+
+    @Autowired
+    app.lifepilot.ports.focus.FocusRepository links;
+
+    private app.lifepilot.application.activity.FocusUseCase focus(Clock clock) {
+        return new app.lifepilot.application.activity.FocusUseCase(
+                links, activity, reminders, owners, clock, event -> {});
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void explicitCheckInNeverAssignsAnOutcome() {
+        workspaces.open(OWNER, UTC);
+        jdbc.update("INSERT INTO task(request_key,title,state) VALUES(UUID_TO_BIN(UUID()),'Report','active')");
+        var task = jdbc.queryForObject("SELECT id FROM task", String.class);
+        jdbc.update("INSERT INTO task_session(task_id,start_at) VALUES(?,'2026-11-01 12:30:00')", task);
+        var actor = new TaskUseCase.Actor(OWNER);
+        var time = new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-11-01T13:00:00Z"));
+        var clock = org.mockito.Mockito.mock(Clock.class);
+        org.mockito.Mockito.when(clock.instant()).thenAnswer(call -> time.get());
+        var focus = focus(clock);
+        var current = new java.util.concurrent.atomic.AtomicReference<>("editor.exe");
+        var samples = new app.lifepilot.application.activity.ActivityUseCase(
+                activity, owners, idle -> java.util.Optional.ofNullable(current.get()), clock, focus);
+        java.util.function.Consumer<String> run = action -> samples.handle(
+                actor,
+                1,
+                new app.lifepilot.application.activity.ActivityUseCase.Command(
+                        action, action.equals("exclude") ? "editor.exe" : null, null, true));
+        java.util.function.IntConsumer ticks = count -> {
+            for (int i = 0; i < count; i++) {
+                time.set(time.get().plusSeconds(10));
+                run.accept("tick");
+            }
+        };
+        focus.handle(actor, "link", task, "Editor.EXE");
+        assertThatThrownBy(() -> focus.handle(actor, "watch", task, "editor.exe"))
+                .isInstanceOf(TaskUseCase.Conflict.class);
+        focus.handle(actor, "watch", task, "games.exe");
+        assertThat(activity.permissions().running()).isFalse();
+        run.accept("start");
+        ticks.accept(2);
+        assertThat(focus.handle(actor, "get", task, null).linkedMs()).isEqualTo(10000);
+        current.set("unknown-browser.exe");
+        ticks.accept(32);
+        assertThat(focus.handle(actor, "poll", null, null).card()).isNull();
+        current.set("editor.exe");
+        ticks.accept(2);
+        current.set("games.exe");
+        ticks.accept(24);
+        current.set(null);
+        ticks.accept(1);
+        current.set("games.exe");
+        ticks.accept(10);
+        assertThat(focus.handle(actor, "poll", null, null).card()).isNull();
+        current.set("editor.exe");
+        ticks.accept(2);
+        current.set("games.exe");
+        ticks.accept(30);
+        assertThat(focus.handle(actor, "poll", null, null).card()).isNull();
+        ticks.accept(1);
+        var card = focus.handle(actor, "poll", null, null).card();
+        assertThat(card.title()).isEqualTo("Report");
+        focus.handle(actor, "correct", card.id(), null);
+        assertThatThrownBy(() -> focus.handle(actor, "dismiss", card.id(), null))
+                .isInstanceOf(TaskUseCase.Conflict.class);
+        current.set("editor.exe");
+        ticks.accept(2);
+        current.set("games.exe");
+        ticks.accept(32);
+        assertThat(focus.handle(actor, "poll", null, null).card()).isNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM intervention", Integer.class))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT response FROM feedback", String.class))
+                .isEqualTo("correct");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outcome", Integer.class))
+                .isZero();
+        assertThat(links.state(Long.parseLong(task))).contains("active");
+        run.accept("exclude");
+        assertThat(focus.handle(actor, "get", task, null).apps()).isEmpty();
+        assertThat(focus.handle(actor, "get", task, null).trigger()).isNull();
+        assertThatThrownBy(() -> focus.handle(actor, "link", task, "editor.exe"))
+                .isInstanceOf(TaskUseCase.Conflict.class);
+    }
+
+    @Autowired
+    app.lifepilot.ports.workspace.WorkspaceRepository owners;
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void activityIsOptInAndNeverFillsGaps(CapturedOutput logs) {
+        workspaces.open(OWNER, MELBOURNE);
+        var now = new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-12-01T12:59:55Z"));
+        var clock = org.mockito.Mockito.mock(Clock.class);
+        org.mockito.Mockito.when(clock.instant()).thenAnswer(call -> now.get());
+        var currentApp = new java.util.concurrent.atomic.AtomicReference<>("editor.exe");
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var service = new app.lifepilot.application.activity.ActivityUseCase(
+                activity,
+                owners,
+                idle -> {
+                    assertThat(idle).isTrue();
+                    calls.incrementAndGet();
+                    return java.util.Optional.ofNullable(currentApp.get());
+                },
+                clock,
+                focus(clock));
+        var controller = new app.lifepilot.api.activity.ActivityController(service);
+        var http = new org.springframework.mock.web.MockHttpServletRequest();
+        var session = new MockHttpSession();
+        session.setAttribute("verifiedAccount", OWNER);
+        http.setSession(session);
+        java.util.function.Consumer<String> run = action -> {
+            session.changeSessionId();
+            Boolean permit = action.equals("start") ? Boolean.TRUE : null;
+            controller.handle(
+                    http,
+                    new app.lifepilot.api.activity.ActivityController.Request(
+                            action,
+                            action.equals("exclude") ? "PRIVATE-FIXTURE.EXE" : null,
+                            null,
+                            permit,
+                            permit,
+                            permit));
+        };
+        run.accept("tick");
+        assertThat(calls.get()).isZero();
+        run.accept("exclude");
+        run.accept("start");
+        run.accept("tick");
+        now.set(now.get().plusSeconds(10));
+        run.accept("tick");
+        run.accept("tick");
+        var today = LocalDate.of(2026, 12, 2);
+        currentApp.set("private-fixture.exe");
+        now.set(now.get().plusSeconds(5));
+        run.accept("tick");
+        now.set(now.get().plusSeconds(5));
+        run.accept("tick");
+        currentApp.set("editor.exe");
+        now.set(now.get().plusSeconds(5));
+        run.accept("tick");
+        now.set(now.get().plusSeconds(50));
+        run.accept("tick");
+        currentApp.set(null);
+        now.set(now.get().plusSeconds(5));
+        run.accept("tick");
+        currentApp.set("editor.exe");
+        now.set(now.get().plusSeconds(5));
+        run.accept("tick");
+        now.set(now.get().plusSeconds(5));
+        service.handle(
+                new TaskUseCase.Actor(OWNER),
+                session.getCreationTime() + 1,
+                new app.lifepilot.application.activity.ActivityUseCase.Command("tick", null, null, null));
+        run.accept("pause");
+        var before = calls.get();
+        run.accept("tick");
+        assertThat(calls.get()).isEqualTo(before);
+        assertThat(activity.totals(today)).singleElement().satisfies(row -> assertThat(row.ms())
+                .isEqualTo(5000));
+        assertThat(activity.totals(today.minusDays(1))).singleElement().satisfies(row -> assertThat(row.ms())
+                .isEqualTo(5000));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM activity_event", Integer.class))
+                .isEqualTo(2);
+        assertThat(logs.getAll()).doesNotContain("private-fixture.exe");
+        run.accept("clear");
+        var midnight = Instant.parse("2026-12-01T13:00:00Z");
+        for (int i = 0; i < 2; i++)
+            app.lifepilot.domain.activity.ActivityTimeline.split(
+                            "editor.exe", midnight.minusSeconds(600), midnight.plusSeconds(600), MELBOURNE)
+                    .forEach(activity::record);
+        for (var day : List.of(today, today.minusDays(1)))
+            assertThat(activity.totals(day).getFirst().ms()).isEqualTo(600000);
+        activity.purge(today.plusDays(14));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM activity_event", Integer.class))
+                .isZero();
+        assertThat(activity.totals(today)).hasSize(1);
+        activity.purge(today.plusDays(90));
+        assertThat(activity.totals(today)).isEmpty();
+        run.accept("revoke");
+        assertThat(activity.permissions().foreground()).isFalse();
+        assertThat(activity.exclusions()).containsExactly("private-fixture.exe");
     }
 
     @Test
@@ -284,6 +476,164 @@ class WorkspaceIT {
         workspaces.open(OWNER, UTC);
         http.perform(login("fixture", PASSWORD)).andExpect(status().isForbidden());
         assertThat(workspaces.open(RETURNING, MELBOURNE).zone()).isEqualTo(UTC);
+    }
+
+    @Autowired
+    app.lifepilot.application.reminder.ReminderUseCase service;
+
+    @Autowired
+    Clock reminderClock;
+
+    @Autowired
+    app.lifepilot.ports.reminder.ReminderRepository reminders;
+
+    @Nested
+    @org.springframework.context.annotation.Import(WorkspaceIT.FixedTime.class)
+    class ReminderOperations {
+
+        @Autowired
+        PlanUseCase plans;
+
+        @Autowired
+        TaskUseCase tasks;
+
+        final TaskUseCase.Actor actor = new TaskUseCase.Actor(OWNER);
+        String task;
+
+        @BeforeEach
+        void schedule() {
+            workspaces.open(OWNER, UTC);
+            task = tasks.create(actor, UUID.randomUUID(), "Read", null, null)
+                    .task()
+                    .id();
+            plan(0, "13:04", false);
+            assertThat(reminderClock.instant()).isEqualTo(Instant.parse("2026-12-01T13:05:00Z"));
+            assertThat(reminders.muted()).isFalse();
+            assertThat(reminders.slots(reminderClock.instant().minusSeconds(86400), reminderClock.instant()))
+                    .hasSize(1);
+        }
+
+        void plan(long revision, String start, boolean estimate) {
+            plans.confirm(
+                    actor,
+                    List.of(new PlanUseCase.Day(
+                            "2026-12-01", revision, List.of(new PlanUseCase.Item(task, start, "13:55", estimate)))));
+        }
+
+        @Test
+        void httpRejectsUnpairedFeedbackAndMissingSession() throws Exception {
+            var route = "/api/v1/reminders";
+            var body = "{\"action\":\"poll\"}";
+            http.perform(post(route)
+                            .header("Authorization", "Bearer " + DEVICE)
+                            .contentType("application/json")
+                            .content(body))
+                    .andExpect(status().isUnauthorized());
+            var session = new MockHttpSession();
+            session.setAttribute("verifiedAccount", OWNER);
+            http.perform(post(route)
+                            .header("Authorization", "Bearer " + DEVICE)
+                            .session(session)
+                            .contentType("application/json")
+                            .content("{\"action\":\"later\"}"))
+                    .andExpect(status().isUnprocessableEntity());
+            http.perform(post(route)
+                            .header("Authorization", "Bearer " + DEVICE)
+                            .session(session)
+                            .contentType("application/json")
+                            .content(body))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.card.taskId").value(task));
+        }
+
+        @Test
+        void queuedFollowupIsDeliveredOnlyOnceAndCompletingWithdrawsIt() {
+            var id = service.handle(actor, "poll", null).card().id();
+            service.handle(actor, "later", id);
+            jdbc.update("UPDATE intervention SET due_at=DATE_SUB(due_at,INTERVAL 10 MINUTE) WHERE status='queued'");
+            var second = service.handle(actor, "poll", null).card();
+            assertThat(second.id()).isNotEqualTo(id);
+            assertThat(service.handle(actor, "poll", null).card()).isEqualTo(second);
+            tasks.transition(actor, Long.parseLong(task), "pending", "completed", null);
+            assertThat(service.handle(actor, "poll", null).card()).isNull();
+            assertThat(jdbc.queryForObject("SELECT status FROM intervention WHERE id=?", String.class, second.id()))
+                    .isEqualTo("withdrawn");
+        }
+
+        @Test
+        void oneCardOneResponseAndNoOutcome() {
+            var card = service.handle(actor, "poll", null).card();
+            assertThat(card.title()).isEqualTo("Read");
+            assertThat(service.handle(actor, "poll", null).card()).isEqualTo(card);
+            service.handle(actor, "dismiss", card.id());
+            assertThat(service.handle(actor, "poll", null).card()).isNull();
+            assertThatThrownBy(() -> service.handle(actor, "dismiss", card.id()))
+                    .isInstanceOf(TaskUseCase.Conflict.class);
+            assertThat(jdbc.queryForObject("SELECT state FROM task", String.class))
+                    .isEqualTo("pending");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outcome", Integer.class))
+                    .isZero();
+            assertThatThrownBy(() -> service.handle(new TaskUseCase.Actor(OTHER), "poll", null))
+                    .isInstanceOf(WorkspaceUseCase.AccessDenied.class);
+        }
+
+        @Test
+        void snoozeAndReschedule() {
+            var card = service.handle(actor, "poll", null).card();
+            service.handle(actor, "later", card.id());
+            assertThat(service.handle(actor, "poll", null).card()).isNull();
+            assertThat(jdbc.queryForObject(
+                            "SELECT TIME_FORMAT(due_at,'%H:%i') FROM intervention WHERE status='queued'", String.class))
+                    .isEqualTo("13:15");
+            plan(1, "13:20", false);
+            assertThat(service.handle(actor, "poll", null).card()).isNull();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM intervention WHERE status='withdrawn'", Integer.class))
+                    .isOne();
+        }
+
+        @Test
+        void quietAndFiveMinutes() {
+            service.handle(actor, "mute", null);
+            assertThat(service.handle(actor, "poll", null).card()).isNull();
+            service.handle(actor, "unmute", null);
+            service.handle(actor, "disable", null);
+            var card = service.handle(actor, "poll", null).card();
+            service.handle(actor, "smaller", card.id());
+            assertThat(jdbc.queryForObject("SELECT state FROM task", String.class))
+                    .isEqualTo("active");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_session", Integer.class))
+                    .isOne();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outcome", Integer.class))
+                    .isZero();
+        }
+
+        @Test
+        void expiredDoesNotCountAsRejection() {
+            var prompt = service.handle(actor, "poll", null).card();
+            jdbc.update("UPDATE intervention SET shown_at=DATE_SUB(shown_at,INTERVAL 5 MINUTE)");
+            assertThat(service.handle(actor, "poll", null).card()).isNull();
+            assertThat(jdbc.queryForObject("SELECT status FROM intervention WHERE id=?", String.class, prompt.id()))
+                    .isEqualTo("expired");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM feedback", Integer.class))
+                    .isZero();
+        }
+
+        @Test
+        void reduceOnlySuggestionsAndAllowManualReset() {
+            plan(1, "13:04", true);
+            for (int i = 0; i < 2; i++) {
+                jdbc.update(
+                        "INSERT INTO intervention(task_id,kind,status,due_at,shown_at) VALUES(?,?,'shown','2026-11-30 10:00','2026-11-30 10:00')",
+                        task,
+                        "auto1:" + i);
+                jdbc.update("INSERT INTO feedback SELECT MAX(id),'reject','2026-11-30 10:01' FROM intervention");
+            }
+            var card = service.handle(actor, "poll", null).card();
+            assertThat(card.suggested()).isTrue();
+            assertThat(service.handle(actor, "reject", card.id()).suggestions()).isFalse();
+            assertThat(service.handle(actor, "poll", null).suggestions()).isFalse();
+            assertThat(service.handle(actor, "enable", null).suggestions()).isTrue();
+        }
     }
 
     // Reuse the authenticated MySQL fixture so ownership and task writes exercise the same transaction boundary.

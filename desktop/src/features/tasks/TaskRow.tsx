@@ -22,18 +22,22 @@ function formatDue(iso: string, locale: string) {
 export function TaskRow({
   task,
   api,
+  onApps,
   editor,
   busy,
   change,
   setEditor,
+  onPlan,
   closeEditor,
 }: {
   task: Task;
   api: TaskApi;
+  onApps?: ((task: Task) => void) | undefined;
   editor: Editor | null;
   busy: boolean;
   change: (action: () => Promise<Task>) => Promise<boolean>;
   setEditor: (editor: Editor) => void;
+  onPlan?: (() => void) | undefined;
   closeEditor: () => void;
 }) {
   const { t, en, locale } = useLanguage();
@@ -85,6 +89,28 @@ export function TaskRow({
                       "优先级"}
                 </span>
               )}
+              {onApps && (
+                <button
+                  type="button"
+                  className="task-apps-button"
+                  disabled={busy || !!editor}
+                  aria-haspopup="dialog"
+                  aria-label={(en ? "Linked apps for " : "关联应用 ") + task.title}
+                  onClick={() => onApps(task)}
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeLinecap="round"
+                    strokeWidth="2"
+                  >
+                    <path d="M9 15l6-6M7 11l-2 2a4 4 0 0 0 6 6l2-2M11 7l2-2a4 4 0 0 1 6 6l-2 2" />
+                  </svg>
+                  {en ? "Linked apps" : "关联应用"}
+                </button>
+              )}
               {task.dueAt && (
                 <time dateTime={task.dueAt}>
                   <Icon name="clock" />
@@ -129,6 +155,8 @@ export function TaskRow({
           task={task}
           busy={busy}
           cancel={closeEditor}
+          onPlan={onPlan}
+          onTry={() => void change(() => api.transition(task.id, "active", task.state))}
           confirm={(state, note) =>
             void change(() => api.transition(task.id, state, task.state, note))
           }

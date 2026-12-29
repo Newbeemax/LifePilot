@@ -3,6 +3,7 @@
 mod adapters;
 mod commands;
 mod policy;
+mod tray;
 
 use std::process::ExitCode;
 use tauri::{webview::NewWindowResponse, App, Builder, Context, Runtime, WebviewWindowBuilder};
@@ -22,20 +23,47 @@ fn build_host<R: Runtime>(
 }
 
 fn run() -> Result<(), &'static str> {
-    let app = build_host(Builder::default(), tauri::generate_context!())?;
+    // Acquire the single-instance lock before starting Java or touching MySQL.
+    let single = tauri_plugin_single_instance::init(|app, args, _| {
+        if !args
+            .iter()
+            .any(|arg| arg == adapters::autostart::BACKGROUND)
+        {
+            tray::reveal(app);
+        }
+    });
+    let app = build_host(
+        Builder::default().plugin(single),
+        tauri::generate_context!(),
+    )?;
     let runtime = adapters::runtime::HostRuntime::current(app.handle())?;
-    let mut backend = adapters::launcher::BackendProcess::start(&runtime)?;
+    let background = adapters::autostart::background(
+        std::env::args_os()
+            .nth(1)
+            .is_some_and(|arg| arg == adapters::autostart::BACKGROUND),
+        matches!(runtime.api, adapters::runtime::LocalApi::Desktop),
+        &runtime.directory,
+    );
+    let mut backend = adapters::launcher::BackendProcess::start(&runtime, background)?;
+    let tray_ready = app.default_window_icon().is_some() && tray::install(app.handle()).is_ok();
     let [window] = app.config().app.windows.as_slice() else {
         return Err("HOST_CONFIGURATION_REJECTED");
     };
     WebviewWindowBuilder::from_config(&app, window)
         .map_err(|_| "HOST_WINDOW_FAILED")?
+        .visible(!background || !tray_ready)
         .on_navigation(|url| policy::allows_navigation(url, tauri::is_dev()))
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .build()
         .map_err(|_| "HOST_WINDOW_FAILED")?;
 
-    app.run(move |_, event| match event {
+    app.run(move |handle, event| match event {
+        tauri::RunEvent::Ready => tray::monitor(handle.clone()),
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::CloseRequested { api, .. },
+            ..
+        } if label == "main" && tray_ready && tray::hide(handle) => api.prevent_close(),
         tauri::RunEvent::WindowEvent {
             label,
             event: tauri::WindowEvent::Destroyed,
