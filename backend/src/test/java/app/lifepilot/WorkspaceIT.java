@@ -116,6 +116,7 @@ class WorkspaceIT {
         jdbc.update("DELETE FROM feedback");
         jdbc.update("DELETE FROM intervention");
         jdbc.update("DELETE FROM outcome");
+        jdbc.update("DELETE FROM task_app");
         jdbc.update("DELETE FROM task_session");
         jdbc.update("DELETE FROM plan_item");
         jdbc.update("DELETE FROM daily_plan");
@@ -127,6 +128,90 @@ class WorkspaceIT {
 
     @Autowired
     app.lifepilot.ports.activity.ActivityRepository activity;
+
+    @Autowired
+    app.lifepilot.ports.focus.FocusRepository links;
+
+    private app.lifepilot.application.activity.FocusUseCase focus(Clock clock) {
+        return new app.lifepilot.application.activity.FocusUseCase(
+                links, activity, reminders, owners, clock, event -> {});
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void explicitCheckInNeverAssignsAnOutcome() {
+        workspaces.open(OWNER, UTC);
+        jdbc.update("INSERT INTO task(request_key,title,state) VALUES(UUID_TO_BIN(UUID()),'Report','active')");
+        var task = jdbc.queryForObject("SELECT id FROM task", String.class);
+        jdbc.update("INSERT INTO task_session(task_id,start_at) VALUES(?,'2026-11-01 12:30:00')", task);
+        var actor = new TaskUseCase.Actor(OWNER);
+        var time = new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-11-01T13:00:00Z"));
+        var clock = org.mockito.Mockito.mock(Clock.class);
+        org.mockito.Mockito.when(clock.instant()).thenAnswer(call -> time.get());
+        var focus = focus(clock);
+        var current = new java.util.concurrent.atomic.AtomicReference<>("editor.exe");
+        var samples = new app.lifepilot.application.activity.ActivityUseCase(
+                activity, owners, idle -> java.util.Optional.ofNullable(current.get()), clock, focus);
+        java.util.function.Consumer<String> run = action -> samples.handle(
+                actor,
+                1,
+                new app.lifepilot.application.activity.ActivityUseCase.Command(
+                        action, action.equals("exclude") ? "editor.exe" : null, null, true));
+        java.util.function.IntConsumer ticks = count -> {
+            for (int i = 0; i < count; i++) {
+                time.set(time.get().plusSeconds(10));
+                run.accept("tick");
+            }
+        };
+        focus.handle(actor, "link", task, "Editor.EXE");
+        assertThatThrownBy(() -> focus.handle(actor, "watch", task, "editor.exe"))
+                .isInstanceOf(TaskUseCase.Conflict.class);
+        focus.handle(actor, "watch", task, "games.exe");
+        assertThat(activity.permissions().running()).isFalse();
+        run.accept("start");
+        ticks.accept(2);
+        assertThat(focus.handle(actor, "get", task, null).linkedMs()).isEqualTo(10000);
+        current.set("unknown-browser.exe");
+        ticks.accept(32);
+        assertThat(focus.handle(actor, "poll", null, null).card()).isNull();
+        current.set("editor.exe");
+        ticks.accept(2);
+        current.set("games.exe");
+        ticks.accept(24);
+        current.set(null);
+        ticks.accept(1);
+        current.set("games.exe");
+        ticks.accept(10);
+        assertThat(focus.handle(actor, "poll", null, null).card()).isNull();
+        current.set("editor.exe");
+        ticks.accept(2);
+        current.set("games.exe");
+        ticks.accept(30);
+        assertThat(focus.handle(actor, "poll", null, null).card()).isNull();
+        ticks.accept(1);
+        var card = focus.handle(actor, "poll", null, null).card();
+        assertThat(card.title()).isEqualTo("Report");
+        focus.handle(actor, "correct", card.id(), null);
+        assertThatThrownBy(() -> focus.handle(actor, "dismiss", card.id(), null))
+                .isInstanceOf(TaskUseCase.Conflict.class);
+        current.set("editor.exe");
+        ticks.accept(2);
+        current.set("games.exe");
+        ticks.accept(32);
+        assertThat(focus.handle(actor, "poll", null, null).card()).isNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM intervention", Integer.class))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT response FROM feedback", String.class))
+                .isEqualTo("correct");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outcome", Integer.class))
+                .isZero();
+        assertThat(links.state(Long.parseLong(task))).contains("active");
+        run.accept("exclude");
+        assertThat(focus.handle(actor, "get", task, null).apps()).isEmpty();
+        assertThat(focus.handle(actor, "get", task, null).trigger()).isNull();
+        assertThatThrownBy(() -> focus.handle(actor, "link", task, "editor.exe"))
+                .isInstanceOf(TaskUseCase.Conflict.class);
+    }
 
     @Autowired
     app.lifepilot.ports.workspace.WorkspaceRepository owners;
@@ -148,7 +233,8 @@ class WorkspaceIT {
                     calls.incrementAndGet();
                     return java.util.Optional.ofNullable(currentApp.get());
                 },
-                clock);
+                clock,
+                focus(clock));
         var controller = new app.lifepilot.api.activity.ActivityController(service);
         var http = new org.springframework.mock.web.MockHttpServletRequest();
         var session = new MockHttpSession();

@@ -23,7 +23,11 @@ public interface ActivityRepository {
 
     void exclude(String app, boolean add);
 
-    void record(Interval interval);
+    default void record(Interval interval) {
+        record(interval, null);
+    }
+
+    void record(Interval interval, Long session);
 
     List<Total> totals(LocalDate day);
 

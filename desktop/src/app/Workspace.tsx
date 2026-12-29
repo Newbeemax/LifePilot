@@ -6,6 +6,8 @@ import { TaskWorkspace } from "../features/tasks/TaskWorkspace";
 import { PlanWorkspace } from "../features/plans/PlanWorkspace";
 import { tasks } from "../platform/tasks";
 import { Reminders } from "./Reminders";
+import { TaskApps, FocusPrompt } from "./TaskApps";
+import type { Task } from "../shared/tasks";
 import { Activity } from "./Activity";
 import { Backup } from "./Backup";
 import { plans } from "../platform/plans";
@@ -21,6 +23,7 @@ export function Workspace({
   onSessionExpired: () => void;
 }) {
   const { t } = useLanguage();
+  const [appTask, setAppTask] = useState<Task>();
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
   const [planning, setPlanning] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -69,10 +72,20 @@ export function Workspace({
           <b title={zone}>{username}</b>
         </div>
       </header>
-      <div ref={setAnchor} className="notice-area" />
+      {appTask && (
+        <TaskApps
+          task={appTask}
+          close={() => setAppTask(undefined)}
+          expired={onSessionExpired}
+        />
+      )}
+      <div ref={setAnchor} className="notice-area">
+        <FocusPrompt revision={revision} expired={onSessionExpired} />
+      </div>
       <div hidden={planning}>
         <TaskWorkspace
           started={started}
+          onApps={setAppTask}
           onChange={refresh}
           onPlan={() => setPlanning(true)}
           api={tasks}

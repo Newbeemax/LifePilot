@@ -109,7 +109,7 @@ final class TransferStore {
             data.load(c);
             try (var s = c.prepareStatement(
                     """
-                UPDATE local_profile SET zone_name=?,preferences=JSON_SET(preferences,'$.initiative',?,'$.transferId',?),
+                UPDATE local_profile SET zone_name=?,preferences=JSON_SET(JSON_REMOVE(preferences,'$.checkIns'),'$.initiative',?,'$.transferId',?),
                 sensing_paused=TRUE,last_prompt_day=NULL WHERE id=1
                 """)) {
                 s.setString(1, data.zone());

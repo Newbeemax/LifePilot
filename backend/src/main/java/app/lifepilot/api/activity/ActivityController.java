@@ -20,7 +20,7 @@ public class ActivityController {
     }
 
     public record Request(
-            @NotNull @Pattern(regexp = "view|start|pause|revoke|exclude|include|clear|tick") String action,
+            @NotNull @Pattern(regexp = "view|start|pause|revoke|exclude|include|clear|tick|tick_zh") String action,
             @Size(max = 255) String app,
             LocalDate day,
             Boolean foreground,

@@ -56,7 +56,7 @@ public class MySqlActivity implements ActivityRepository {
         return LocalDateTime.ofInstant(t, ZoneOffset.UTC);
     }
 
-    public void record(Interval i) {
+    public void record(Interval i, Long session) {
         // A replay or clock rollback must not double count time, even for another app.
         var last = db.queryForObject(
                 "SELECT MAX(end_at) FROM activity_event WHERE local_day=?", LocalDateTime.class, i.day());
@@ -65,18 +65,20 @@ public class MySqlActivity implements ActivityRepository {
         if (last != null && last.isAfter(start)) start = last;
         if (!start.isBefore(end)) return;
         int extended = db.update(
-                "UPDATE activity_event SET end_at=? WHERE local_day=? AND app_key=? AND end_at=? AND session_id IS NULL",
+                "UPDATE activity_event SET end_at=? WHERE local_day=? AND app_key=? AND end_at=? AND session_id <=> ?",
                 end,
                 i.day(),
                 i.app(),
-                start);
+                start,
+                session);
         if (extended == 0)
             db.update(
-                    "INSERT INTO activity_event(event_key,local_day,app_key,start_at,end_at) VALUES(UUID_TO_BIN(UUID()),?,?,?,?)",
+                    "INSERT INTO activity_event(event_key,local_day,app_key,start_at,end_at,session_id) VALUES(UUID_TO_BIN(UUID()),?,?,?,?,?)",
                     i.day(),
                     i.app(),
                     start,
-                    end);
+                    end,
+                    session);
         long ms = Duration.between(start, end).toMillis();
         db.update(
                 "INSERT INTO daily_activity(local_day,app_key,active_ms) VALUES(?,?,?) ON DUPLICATE KEY UPDATE active_ms=active_ms+?",

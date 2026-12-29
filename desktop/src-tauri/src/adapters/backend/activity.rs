@@ -1,7 +1,7 @@
 //! Only the native timer can request a live observation. The WebView controls privacy.
 use serde_json::{json, Value};
 
-fn executable(value: &Value) -> bool {
+pub(super) fn executable(value: &Value) -> bool {
     value.as_str().is_some_and(|s| {
         s.len() > 4
             && s.len() <= 255

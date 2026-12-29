@@ -12,6 +12,7 @@ import "./tasks.css";
 export type { Task, TaskApi, TaskInput } from "../../shared/tasks";
 
 type Props = Readonly<{
+  onApps?: ((task: Task) => void) | undefined;
   started?: Ref<(id: string) => void>;
   onChange?: () => void;
   onPlan?: (() => void) | undefined;
@@ -57,6 +58,7 @@ export function TaskWorkspace({
   zone,
   onSessionExpired,
   started,
+  onApps,
   onChange,
   onPlan,
 }: Props) {
@@ -228,6 +230,7 @@ export function TaskWorkspace({
           <TaskRow
             key={task.id}
             task={task}
+            onApps={onApps}
             api={api}
             editor={editor}
             busy={busy}

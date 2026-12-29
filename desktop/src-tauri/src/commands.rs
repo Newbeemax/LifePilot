@@ -8,7 +8,7 @@ use tauri::{
     Runtime,
 };
 
-const COMMANDS: [&str; 11] = [
+const COMMANDS: [&str; 12] = [
     "login",
     "list_tasks",
     "create_task",
@@ -20,6 +20,7 @@ const COMMANDS: [&str; 11] = [
     "transfer",
     "reminder",
     "activity",
+    "focus",
 ];
 
 /// Only validated, typed operations can cross the desktop boundary.

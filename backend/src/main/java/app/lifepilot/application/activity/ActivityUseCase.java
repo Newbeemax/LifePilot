@@ -22,11 +22,14 @@ public class ActivityUseCase {
     private final WorkspaceRepository accounts;
     private final Foreground source;
     private final Clock clock;
+    private final FocusUseCase focus;
     private final ActivityTimeline timeline = new ActivityTimeline();
     private long session = Long.MIN_VALUE;
     private LocalDate purged;
 
-    public ActivityUseCase(ActivityRepository repo, WorkspaceRepository accounts, Foreground source, Clock clock) {
+    public ActivityUseCase(
+            ActivityRepository repo, WorkspaceRepository accounts, Foreground source, Clock clock, FocusUseCase focus) {
+        this.focus = focus;
         this.repo = repo;
         this.accounts = accounts;
         this.source = source;
@@ -52,18 +55,25 @@ public class ActivityUseCase {
         }
         if (login != session) {
             timeline.reset();
+            focus.reset();
             session = login;
         }
         var rights = repo.permissions();
         var excluded = repo.exclusions();
-        if ("tick".equals(cmd.action())) {
+        if ("tick".equals(cmd.action()) || "tick_zh".equals(cmd.action())) {
             if (rights.running()) {
-                var sample = source.read(rights.idle());
-                timeline.observe(now, zone, sample, excluded).forEach(repo::record);
+                var sample = source.read(rights.idle())
+                        .flatMap(ActivityTimeline::executable)
+                        .filter(app -> !excluded.contains(app));
+                var match = focus.sample(sample, now, rights.idle(), "tick_zh".equals(cmd.action()));
+                timeline.observe(now, zone, sample, excluded).forEach(i -> repo.record(i, match));
             } else timeline.reset();
             return new View(rights.running(), rights.idle(), today.toString(), Set.of(), List.of());
         }
-        if (!"view".equals(cmd.action())) timeline.reset();
+        if (!"view".equals(cmd.action())) {
+            timeline.reset();
+            focus.reset();
+        }
         switch (cmd.action()) {
             case "start" -> repo.save(new Permissions(true, true, Boolean.TRUE.equals(cmd.idle()), false), now);
             case "pause" -> repo.pause();
@@ -73,6 +83,7 @@ public class ActivityUseCase {
                 boolean add = cmd.action().equals("exclude");
                 if (add && !excluded.contains(app) && excluded.size() >= 100) throw new TaskUseCase.Conflict();
                 if (add != excluded.contains(app)) repo.exclude(app, add);
+                if (add) focus.exclude(app);
             }
             case "clear" -> {
                 repo.pause();

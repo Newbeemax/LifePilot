@@ -58,6 +58,22 @@ services:
       FLYWAY_CLEAN_DISABLED: "true"
       FLYWAY_VALIDATE_MIGRATION_NAMING: "true"
     entrypoint: ["/bin/sh", "-ec", 'export FLYWAY_PASSWORD="$$(cat /run/secrets/migration_password)"; exec /flyway/flyway "$$@"', "migration"]
+  ollama:
+    profiles: [local-model]
+    image: ollama/ollama@sha256:e9bc8a42cd42adeb2b53c7d8d0da89044b8f70e4a77980a6cf8093d0f61a96d0
+    networks: [inference]
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - ollama_models:/root/.ollama
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 4s
+      retries: 8
   ai:
     profiles: [ai]
     build: ./ai-service
@@ -71,6 +87,9 @@ networks:
     internal: true
 
 volumes:
+  ollama_models:
+    external: true
+    name: lifepilot_ollama_models
   mysql_data:
     name: lifepilot_mysql_data
 secrets:

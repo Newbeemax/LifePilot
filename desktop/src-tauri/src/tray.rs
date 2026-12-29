@@ -198,7 +198,10 @@ pub(crate) fn monitor<R: Runtime>(app: AppHandle<R>) {
         if activity_host.get_webview_window("main").is_none() {
             break;
         }
-        tauri::async_runtime::block_on(backend::sample_if_enabled());
+        let chinese = activity_host
+            .try_state::<Controls<R>>()
+            .is_some_and(|m| m.chinese.load(Ordering::Relaxed));
+        tauri::async_runtime::block_on(backend::sample_if_enabled(chinese));
     });
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_secs(30));

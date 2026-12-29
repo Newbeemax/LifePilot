@@ -12,6 +12,7 @@ type Command =
   | "transition_task"
   | "load_plan"
   | "confirm_plan"
+  | "focus"
   | "activity"
   | "reminder"
   | "transfer"

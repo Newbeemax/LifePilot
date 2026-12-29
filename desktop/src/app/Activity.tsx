@@ -221,8 +221,8 @@ export function Activity({ onSessionExpired }: { onSessionExpired: () => void })
               <h3>{l("排除应用", "Excluded apps")}</h3>
               <p>
                 {l(
-                  "仅输入程序文件名。排除立即生效，历史记录保留。",
-                  "Enter the executable name only. Exclusions apply immediately and keep past records.",
+                  "排除会立即移除该应用的任务关联和相关提醒设置，历史记录保留。",
+                  "Excluding an app removes its task links and related check-ins immediately. Past records are kept.",
                 )}
               </p>
               <form
