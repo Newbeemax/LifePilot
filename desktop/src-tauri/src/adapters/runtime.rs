@@ -23,6 +23,10 @@ impl LocalApi {
         format!("{}/tasks", self.base())
     }
 
+    pub(crate) fn drafts(self) -> String {
+        format!("{}/drafts", self.base())
+    }
+
     pub(crate) fn focus(self) -> String {
         format!("{}/focus", self.base())
     }

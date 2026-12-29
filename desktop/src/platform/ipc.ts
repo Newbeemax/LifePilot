@@ -13,6 +13,7 @@ type Command =
   | "load_plan"
   | "confirm_plan"
   | "focus"
+  | "draft"
   | "activity"
   | "reminder"
   | "transfer"

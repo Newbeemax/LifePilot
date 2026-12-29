@@ -55,6 +55,32 @@ import org.testcontainers.mysql.MySQLContainer;
 @ActiveProfiles("test")
 @ExtendWith(OutputCaptureExtension.class)
 class WorkspaceIT {
+    @Autowired
+    TaskUseCase draftTasks;
+
+    @Test
+    void confirmIsAtomicAndNeverReparentsOnRetry() {
+        workspaces.open(OWNER, UTC);
+        var actor = new TaskUseCase.Actor(OWNER);
+        var root = new TaskUseCase.Entry(UUID.randomUUID(), "Project", null);
+        var step = new TaskUseCase.Entry(UUID.randomUUID(), "Plan", Instant.parse("2027-01-02T03:04:00Z"));
+        var batch = List.of(root, step);
+        draftTasks.confirm(actor, batch, true);
+        draftTasks.confirm(actor, batch, true);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM task c JOIN task p ON c.parent_id=p.id WHERE p.title='Project' AND c.title='Plan' AND c.state='pending'",
+                        Integer.class))
+                .isOne();
+        assertThatThrownBy(() -> draftTasks.confirm(actor, batch, false)).isInstanceOf(TaskUseCase.Conflict.class);
+        assertThatThrownBy(() -> draftTasks.confirm(
+                        actor, List.of(new TaskUseCase.Entry(UUID.randomUUID(), "Rollback", null), step), true))
+                .isInstanceOf(TaskUseCase.Conflict.class);
+        assertThatThrownBy(() -> draftTasks.confirm(actor, List.of(root, root), true))
+                .isInstanceOf(TaskUseCase.Conflict.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM task", Integer.class))
+                .isEqualTo(2);
+    }
+
     @Container
     static final MySQLContainer mysql = new MySQLContainer("mysql:8.4").withDatabaseName("workspace_fixture");
 
@@ -120,6 +146,7 @@ class WorkspaceIT {
         jdbc.update("DELETE FROM task_session");
         jdbc.update("DELETE FROM plan_item");
         jdbc.update("DELETE FROM daily_plan");
+        jdbc.update("UPDATE task SET parent_id=NULL WHERE parent_id IS NOT NULL");
         jdbc.update("DELETE FROM task");
         jdbc.update("DELETE FROM consent");
         jdbc.update("DELETE FROM goal");

@@ -12,6 +12,7 @@ import "./tasks.css";
 export type { Task, TaskApi, TaskInput } from "../../shared/tasks";
 
 type Props = Readonly<{
+  drafts?: (saved: () => void, disabled: boolean) => React.ReactNode;
   onApps?: ((task: Task) => void) | undefined;
   started?: Ref<(id: string) => void>;
   onChange?: () => void;
@@ -58,6 +59,7 @@ export function TaskWorkspace({
   zone,
   onSessionExpired,
   started,
+  drafts,
   onApps,
   onChange,
   onPlan,
@@ -169,6 +171,14 @@ export function TaskWorkspace({
       <div className="lp-heading">
         <h1>{t("我的任务")}</h1>
         <span>{today}</span>
+        {drafts?.(
+          () => {
+            setFilter("open");
+            reload();
+            onChange?.();
+          },
+          busy || !!editor || !ready,
+        )}
       </div>
       <TaskForm busy={busy || !!editor || !ready} save={create} />
       <div className="lp-tools">

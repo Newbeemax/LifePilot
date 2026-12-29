@@ -95,6 +95,37 @@ public class TaskUseCase {
         return new Creation(context.result(tasks.byKey(key).orElseThrow()), true);
     }
 
+    public void checkAccess(Actor actor) {
+        authorize(actor);
+    }
+
+    public record Entry(UUID requestKey, String title, Instant dueAt) {}
+
+    /** Confirm the whole preview atomically. A replay must match every row and relationship. */
+    public void confirm(Actor actor, List<Entry> entries, boolean split) {
+        authorize(actor);
+        if (entries.isEmpty()
+                || entries.size() > 8
+                || (split && entries.size() < 2)
+                || entries.stream().map(Entry::requestKey).distinct().count() != entries.size()) throw new Conflict();
+        Long parent = null;
+        Boolean inserting = null;
+        for (var entry : entries) {
+            if (entry.requestKey() == null
+                    || entry.title() == null
+                    || entry.title().isBlank()
+                    || entry.title().length() > 255
+                    || entry.title().codePoints().anyMatch(Character::isISOControl)) throw new Conflict();
+            var result = create(actor, entry.requestKey(), entry.title(), null, entry.dueAt());
+            long id = Long.parseLong(result.task().id());
+            if (inserting != null && inserting != result.created()) throw new Conflict();
+            inserting = result.created();
+            if (inserting && parent != null) tasks.attach(id, parent);
+            if (!inserting && !java.util.Objects.equals(tasks.parent(id), parent)) throw new Conflict();
+            if (split && parent == null) parent = id;
+        }
+    }
+
     private Task lock(long id, String expectedState) {
         var task = tasks.lock(id).orElseThrow(MissingTask::new);
         if (!task.state().value().equals(expectedState)) throw new Conflict();

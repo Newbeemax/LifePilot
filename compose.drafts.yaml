@@ -1,0 +1,18 @@
+# Optional desktop bridge. Ollama stays on the private inference network.
+services:
+  drafts:
+    build: ./ai-service
+    networks: [inference, desktop_bridge]
+    ports: ["127.0.0.1:18082:8000"]
+    secrets: [draft_token]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command: ["python", "-m", "uvicorn", "app.draft_api:production", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-access-log", "--no-proxy-headers"]
+
+networks:
+  desktop_bridge: {}
+
+secrets:
+  draft_token:
+    file: ${LIFEPILOT_AI_TOKEN_FILE:?Use Start-TaskAI.ps1}

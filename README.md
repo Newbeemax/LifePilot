@@ -1,14 +1,14 @@
 # LifePilot
 
-LifePilot is a local-first Windows desktop app for managing tasks and planning each day. Version 0.1.6 adds task–app links and optional check-ins. You decide when a task is complete.
+LifePilot is a local-first Windows desktop app for managing tasks and planning each day. Version 0.1.7 adds editable task drafts from natural language. You decide when a task is complete.
 
-LifePilot 是一款本地优先的 Windows 桌面执行助手。0.1.6 版支持关联任务与应用，可按需开启切换应用提醒。任务成果始终由用户确认。
+LifePilot 是一款本地优先的 Windows 桌面执行助手。0.1.7 版支持从自然语言提取任务和拆解目标。任务成果始终由用户确认。
 
 ## Windows installer prototype / Windows 安装原型
 
-The Windows x64 installer (0.1.6) bundles Java 21 and MySQL 8.4. Users do not need to install Java, MySQL or Docker. Setup needs internet access if WebView2 is missing. On first launch, create a local account. LifePilot manages a private database for the current Windows user. The Docker instructions below are for development.
+The Windows x64 installer (0.1.7) bundles Java 21 and MySQL 8.4. Users do not need to install Java, MySQL or Docker. Setup needs internet access if WebView2 is missing. On first launch, create a local account. LifePilot manages a private database for the current Windows user. The optional local AI companion currently requires Docker.
 
-Windows x64 安装原型（0.1.6）内置 Java 21 和 MySQL 8.4，用户无需自行安装 Java、MySQL 或 Docker。若缺少 WebView2，安装时需要联网。首次启动时创建本地账户，应用为当前 Windows 用户管理独立数据库。下方 Docker 配置仅用于开发。
+Windows x64 安装原型（0.1.7）内置 Java 21 和 MySQL 8.4，用户无需自行安装 Java、MySQL 或 Docker。若缺少 WebView2，安装时需要联网。首次启动时创建本地账户，应用为当前 Windows 用户管理独立数据库。当前可选的本地 AI 扩展需要 Docker。
 
 Build with `./Build-Installer.ps1` on a Windows x64 build machine. Rerun setup to recover an interrupted installation. Rollback covers program files only. The prototype supports one local account and validates existing schemas. Automatic schema upgrades remain pending.
 
@@ -58,6 +58,44 @@ For an optional check-in, explicitly select a different executable. After using 
 
 可为每项任务另行指定一款提醒应用。使用关联工具后直接切换到该应用并连续停留 5 分钟，才会出现询问。需同时开启记录和空闲检测。未指定的应用、采样中断、空闲、多任务同时执行和免打扰都会中断判断。每次任务执行至多提醒一次，跨任务冷却 30 分钟。确认或纠正提醒都不会写入成果。
 
+### AI task drafts / AI 任务草稿
+
+In the installed Windows app, open **Tasks → AI task drafts**. **Extract tasks** creates a preview of independent items. **Break down a goal** proposes a goal and its steps. Review the original note alongside the titles. Edit, add or remove rows and set any deadlines in device time. **Confirm creation** saves up to eight pending tasks together. Steps link to the goal through `parent_id` and appear individually in the task list. Completing a step never completes its parent. **Draft manually** accepts one line per task without a model.
+
+在 Windows 安装版选择 **任务 → AI 任务草稿**。**提取任务**生成独立事项预览，**拆解目标**生成主任务和执行步骤。对照原文增删、修改标题，并按本机时间手动填写截止时间。**确认创建**一次保存最多 8 项待办。步骤通过 `parent_id` 关联主任务，列表按单项展示。完成步骤不会自动完成主任务。无模型时可选 **手动整理**，每行一项。
+
+The optional companion needs Docker Desktop in Linux container mode and the `lifepilot_ollama_models` volume. Follow **First setup only** under **Local Qwen tool suggestions** to download `qwen3.5:4b` once. From the repository root in PowerShell 7, run **one** start command. The EXE contains neither the model nor this companion.
+
+可选扩展依赖 Docker Desktop 的 Linux 容器及 `lifepilot_ollama_models` 卷。新设备先按下方“本地 Qwen 工具推荐”的“仅首次准备”下载 `qwen3.5:4b`。在仓库根目录使用 PowerShell 7，按硬件选择一条启动命令。安装包不含模型及推理服务。
+
+```powershell
+./Start-TaskAI.ps1 -Gpu   # NVIDIA
+./Start-TaskAI.ps1        # CPU
+./Start-TaskAI.ps1 -Stop  # Stop the bridge only / 仅关闭草稿服务
+```
+
+```mermaid
+sequenceDiagram
+    participant UI as Desktop / 桌面
+    participant API as Java
+    participant AI as Local Qwen / 本地推理
+    participant DB as MySQL
+    UI->>API: Generate / 请求预览
+    API-->>UI: Pending / 等待
+    API->>AI: Note and mode / 原文及模式
+    AI-->>API: Titles / 候选标题
+    UI->>API: Poll / 查询
+    API-->>UI: Preview / 可编辑草稿
+    opt User confirms / 用户确认
+        UI->>API: Reviewed entries / 已核对条目
+        API->>DB: One transaction / 单事务写入
+    end
+```
+
+Desktop IPC `draft` uses `POST /api/v1/drafts` in the desktop profile. `generate` and `poll` share a session and request ID. The local companion accepts `POST /internal/v1/drafts` on `127.0.0.1:18082` with a separate key in `%LOCALAPPDATA%\LifePilot\task-ai.token`. Only the supplied note (up to 1,000 UTF-16 units) and mode go to the companion. It has no database access. Previews expire on the server after 60 seconds. `confirm` uses the reviewed entries and stable request keys, independently of model availability. Cancel stops polling. An inference already in progress may finish without saving.
+
+桌面 IPC `draft` 使用安装版 `POST /api/v1/drafts`。`generate` 与 `poll` 绑定同一会话和请求编号。推理服务在 `127.0.0.1:18082` 提供 `POST /internal/v1/drafts`，独立密钥位于 `%LOCALAPPDATA%\LifePilot\task-ai.token`。仅传递原文（最多 1,000 个 UTF-16 代码单元）和模式，推理服务无数据库权限。服务端草稿 60 秒后失效。`confirm` 接收核对后的条目，重试沿用每条任务的请求键，无需再次推理。取消后停止轮询，已开始的推理可能继续运行，但不会写入任务。
+
 ### Encrypted backup and restore / 加密备份与恢复
 
 In the installed app, select **Backup → Export backup**. Use a separate recovery passphrase (12–128 characters). Save the `.lpb` file and passphrase separately. The passphrase cannot be reset. V001 supports up to 50,000 rows and 8 MiB before compression. Device permissions, activity logs, app associations, device credentials and login passwords stay on the original PC.
@@ -80,7 +118,7 @@ English edition · [Requirements and roadmap](docs/LifePilot-v0.1_EN.md) · [Wor
 | [desktop](desktop/) | React and TypeScript interface with a Tauri and Rust host | 桌面界面与宿主 |
 | [backend](backend/) | Java 21 and Spring Boot service for sign-in, tasks and daily plans | 登录、任务与计划服务 |
 | [db](db/) | MySQL 8.4 schema and Flyway migration | 数据库结构与版本迁移 |
-| [ai-service](ai-service/) | Optional FastAPI service with an internal health endpoint | 可选的内部 AI 服务 |
+| [ai-service](ai-service/) | FastAPI health service and optional local draft companion | FastAPI 健康检查与可选本机草稿服务 |
 | [contracts/v1](contracts/v1/) | Shared schemas, transport constraints and examples | 跨服务契约及样例 |
 
 ## Technical documentation / 技术文档
@@ -125,9 +163,9 @@ Run the commands from the project root in PowerShell 7 on Windows. The web previ
 | `./Start-Backend.ps1 -WithAI` | Include the optional AI service / 同时启动可选 AI 服务 |
 | `docker compose --profile ai stop` | Stop services and retain the data volume / 停止服务并保留数据卷 |
 
-Start the backend before signing in through the desktop app. On first setup, choose a local password for the admin account in PowerShell. The browser preview cannot sign in. Opt-in activity recording requires the installed app. The optional service does not expose a model inference endpoint. The database launcher creates credentials under `.local/` on first use. Keep that directory private and preserve the credentials for the existing data volume.
+Start the backend before signing in through the desktop app. On first setup, choose a local password for the admin account in PowerShell. The browser preview cannot sign in. Opt-in activity recording requires the installed app. The default AI service exposes only a health check. Desktop task drafts use the separate local companion. The database launcher creates credentials under `.local/` on first use. Keep that directory private and preserve the credentials for the existing data volume.
 
-开发版登录前需先启动后端，首次配置在 PowerShell 中设置本机密码。浏览器预览无法登录，应用活动功能仅限安装版授权使用。可选服务尚未开放模型推理接口。首次启动数据库时，脚本会在 `.local/` 下生成凭据。请妥善保存与当前数据卷配套的凭据，避免将该目录对外共享。
+开发版登录前需先启动后端，首次配置在 PowerShell 中设置本机密码。浏览器预览无法登录，应用活动功能仅限安装版授权使用。默认 AI 服务只开放健康检查，安装版任务草稿通过独立的本机扩展推理。首次启动数据库时，脚本会在 `.local/` 下生成凭据。请妥善保存与当前数据卷配套的凭据，避免将该目录对外共享。
 
 ### Local Qwen tool suggestions / 本地 Qwen 工具推荐
 
