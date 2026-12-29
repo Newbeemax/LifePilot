@@ -26,6 +26,7 @@ export function TaskRow({
   busy,
   change,
   setEditor,
+  onPlan,
   closeEditor,
 }: {
   task: Task;
@@ -34,6 +35,7 @@ export function TaskRow({
   busy: boolean;
   change: (action: () => Promise<Task>) => Promise<boolean>;
   setEditor: (editor: Editor) => void;
+  onPlan?: (() => void) | undefined;
   closeEditor: () => void;
 }) {
   const { t, en, locale } = useLanguage();
@@ -129,6 +131,8 @@ export function TaskRow({
           task={task}
           busy={busy}
           cancel={closeEditor}
+          onPlan={onPlan}
+          onTry={() => void change(() => api.transition(task.id, "active", task.state))}
           confirm={(state, note) =>
             void change(() => api.transition(task.id, state, task.state, note))
           }

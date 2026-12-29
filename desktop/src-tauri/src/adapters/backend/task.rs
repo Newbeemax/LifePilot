@@ -4,6 +4,7 @@ use reqwest::{header, Client, RequestBuilder};
 use serde_json::{json, Value};
 
 pub(crate) enum WorkspaceRequest {
+    Reminder(Value),
     Transfer(String, String),
     Plan(super::plan::PlanRequest),
     List(Option<i64>),
@@ -74,6 +75,16 @@ impl WorkspaceRequest {
         let object = args.as_object()?;
         let count = object.len();
         match command {
+            "reminder" => {
+                match args["action"].as_str()? {
+                    "poll" | "mute" | "unmute" | "disable" | "enable" if count == 1 => {}
+                    "later" | "smaller" | "reject" | "edit" | "dismiss" if count == 2 => {
+                        id(&args["id"])?;
+                    }
+                    _ => return None,
+                }
+                Some(Self::Reminder(args.clone()))
+            }
             "transfer" if count == 2 => {
                 let mode = args["mode"].as_str()?;
                 let locale = args["locale"].as_str()?;
@@ -120,6 +131,7 @@ impl WorkspaceRequest {
     pub(super) fn request(&self, client: &Client, api: LocalApi) -> RequestBuilder {
         let tasks = api.tasks();
         let (builder, body) = match self {
+            Self::Reminder(body) => (client.post(api.reminders()), body),
             // A local file picker and explicit restore confirmation take longer than ordinary requests.
             Self::Transfer(mode, locale) => {
                 return client
@@ -140,6 +152,24 @@ impl WorkspaceRequest {
 
     pub(super) fn response(&self, data: Value) -> Option<Value> {
         match self {
+            Self::Reminder(_) => {
+                let muted = data["muted"].as_bool()?;
+                let suggestions = data["suggestions"].as_bool()?;
+                let item = &data["card"];
+                let card = if item.is_null() {
+                    Value::Null
+                } else {
+                    let title = item["title"].as_str()?;
+                    let day = item["day"].as_str()?;
+                    id(&item["taskId"])?;
+                    id(&item["id"])?;
+                    if day.len() != 10 || title.encode_utf16().count() > 255 {
+                        return None;
+                    }
+                    json!({"id":item["id"],"taskId":item["taskId"],"title":title,"day":day,"suggested":item["suggested"].as_bool()?})
+                };
+                Some(json!({"muted":muted,"suggestions":suggestions,"card":card}))
+            }
             Self::Transfer(mode, _) => {
                 let status = data["status"].as_str()?;
                 (matches!(status, "cancelled" | "conflict" | "unavailable")
@@ -196,6 +226,20 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn only_the_host_can_request_a_background_notice() {
+        for args in [
+            json!({"action":"tray_en"}),
+            json!({"action":"later"}),
+            json!({"action":"edit","id":"0"}),
+            json!({"action":"poll","id":"1"}),
+        ] {
+            assert!(WorkspaceRequest::parse("reminder", &args).is_none());
+        }
+        assert!(
+            WorkspaceRequest::parse("reminder", &json!({"action":"later","id":"42"})).is_some()
+        );
+    }
     const KEY: &str = "c305d3de-2909-4636-97fb-8e13160a0193";
     const LAST: &str = "9223372036854775807";
 

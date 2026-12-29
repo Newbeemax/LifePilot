@@ -8,7 +8,7 @@ use tauri::{
     Runtime,
 };
 
-const COMMANDS: [&str; 9] = [
+const COMMANDS: [&str; 10] = [
     "login",
     "list_tasks",
     "create_task",
@@ -18,6 +18,7 @@ const COMMANDS: [&str; 9] = [
     "confirm_plan",
     "language",
     "transfer",
+    "reminder",
 ];
 
 /// Only validated, typed operations can cross the desktop boundary.
@@ -97,6 +98,9 @@ pub(super) fn handle<R: Runtime>(invoke: Invoke<R>) -> bool {
                 Ok(runtime) => backend::login(credentials, runtime).await,
                 Err(code) => Err(code),
             },
+            Action::Task(WorkspaceRequest::Reminder(request)) => {
+                crate::tray::reminder(&handle, request).await
+            }
             Action::Task(request) => backend::tasks(request).await,
         };
         Ok(match result {

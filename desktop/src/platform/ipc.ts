@@ -8,6 +8,7 @@ type Command =
   | "transition_task"
   | "load_plan"
   | "confirm_plan"
+  | "reminder"
   | "transfer"
   | "language";
 

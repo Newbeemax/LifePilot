@@ -76,6 +76,36 @@
         ]
       }
     },
+    "/api/v1/reminders": {
+      "post": {
+        "operationId": "reminder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderResult"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "reminder-controller"
+        ]
+      }
+    },
     "/api/v1/sessions": {
       "post": {
         "operationId": "create_1",
@@ -518,6 +548,56 @@
           "traceId",
           "type"
         ]
+      },
+      "ReminderCard": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "suggested": {
+            "type": "boolean"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ReminderRequest": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "pattern": "poll|tray_en|tray_zh|mute|unmute|enable|disable|reject|dismiss|later|smaller|edit"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "[1-9][0-9]{0,18}"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "ReminderResult": {
+        "type": "object",
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/ReminderCard"
+          },
+          "muted": {
+            "type": "boolean"
+          },
+          "suggestions": {
+            "type": "boolean"
+          }
+        }
       },
       "TaskPageResponse": {
         "type": "object",

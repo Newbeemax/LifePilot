@@ -123,7 +123,12 @@ impl Session {
         if !current.as_ref().is_some_and(|s| Arc::ptr_eq(s, self)) {
             return Err("UNAUTHENTICATED");
         }
-        if matches!(result, Err("UNAUTHENTICATED") | Err("FORBIDDEN")) {
+        // Restores require a new login. The hidden tray must not poll with the old session.
+        if matches!(result, Err("UNAUTHENTICATED") | Err("FORBIDDEN"))
+            || result
+                .as_ref()
+                .is_ok_and(|data| data["status"] == "restored")
+        {
             *current = None;
         }
         result

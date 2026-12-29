@@ -27,12 +27,14 @@ it("keeps desktop permissions and the Java HTTP surface explicit", () => {
     "confirm_plan",
     "language",
     "transfer",
+    "reminder",
   ]);
   expect(java.info.version).toBe("v" + wire.version);
   expect(java.servers.map((server) => server.url)).toEqual([wire.java.origin]);
   expect(Object.keys(java.paths).sort()).toEqual([
     "/api/v1/plans",
     "/api/v1/plans/{day}",
+    "/api/v1/reminders",
     "/api/v1/sessions",
     "/api/v1/tasks",
     "/api/v1/tasks/{id}",

@@ -110,6 +110,7 @@ class WorkspaceIT {
     @BeforeEach
     void emptyFixture() {
         assertThat(jdbc.queryForObject("SELECT DATABASE()", String.class)).isEqualTo("workspace_fixture");
+        jdbc.update("DELETE FROM feedback");
         jdbc.update("DELETE FROM intervention");
         jdbc.update("DELETE FROM outcome");
         jdbc.update("DELETE FROM task_session");
@@ -284,6 +285,164 @@ class WorkspaceIT {
         workspaces.open(OWNER, UTC);
         http.perform(login("fixture", PASSWORD)).andExpect(status().isForbidden());
         assertThat(workspaces.open(RETURNING, MELBOURNE).zone()).isEqualTo(UTC);
+    }
+
+    @Autowired
+    app.lifepilot.application.reminder.ReminderUseCase service;
+
+    @Autowired
+    Clock reminderClock;
+
+    @Autowired
+    app.lifepilot.ports.reminder.ReminderRepository reminders;
+
+    @Nested
+    @org.springframework.context.annotation.Import(WorkspaceIT.FixedTime.class)
+    class ReminderOperations {
+
+        @Autowired
+        PlanUseCase plans;
+
+        @Autowired
+        TaskUseCase tasks;
+
+        final TaskUseCase.Actor actor = new TaskUseCase.Actor(OWNER);
+        String task;
+
+        @BeforeEach
+        void schedule() {
+            workspaces.open(OWNER, UTC);
+            task = tasks.create(actor, UUID.randomUUID(), "Read", null, null)
+                    .task()
+                    .id();
+            plan(0, "13:04", false);
+            assertThat(reminderClock.instant()).isEqualTo(Instant.parse("2026-12-01T13:05:00Z"));
+            assertThat(reminders.muted()).isFalse();
+            assertThat(reminders.slots(reminderClock.instant().minusSeconds(86400), reminderClock.instant()))
+                    .hasSize(1);
+        }
+
+        void plan(long revision, String start, boolean estimate) {
+            plans.confirm(
+                    actor,
+                    List.of(new PlanUseCase.Day(
+                            "2026-12-01", revision, List.of(new PlanUseCase.Item(task, start, "13:55", estimate)))));
+        }
+
+        @Test
+        void httpRejectsUnpairedFeedbackAndMissingSession() throws Exception {
+            var route = "/api/v1/reminders";
+            var body = "{\"action\":\"poll\"}";
+            http.perform(post(route)
+                            .header("Authorization", "Bearer " + DEVICE)
+                            .contentType("application/json")
+                            .content(body))
+                    .andExpect(status().isUnauthorized());
+            var session = new MockHttpSession();
+            session.setAttribute("verifiedAccount", OWNER);
+            http.perform(post(route)
+                            .header("Authorization", "Bearer " + DEVICE)
+                            .session(session)
+                            .contentType("application/json")
+                            .content("{\"action\":\"later\"}"))
+                    .andExpect(status().isUnprocessableEntity());
+            http.perform(post(route)
+                            .header("Authorization", "Bearer " + DEVICE)
+                            .session(session)
+                            .contentType("application/json")
+                            .content(body))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.card.taskId").value(task));
+        }
+
+        @Test
+        void queuedFollowupIsDeliveredOnlyOnceAndCompletingWithdrawsIt() {
+            var id = service.handle(actor, "poll", null).card().id();
+            service.handle(actor, "later", id);
+            jdbc.update("UPDATE intervention SET due_at=DATE_SUB(due_at,INTERVAL 10 MINUTE) WHERE status='queued'");
+            var second = service.handle(actor, "poll", null).card();
+            assertThat(second.id()).isNotEqualTo(id);
+            assertThat(service.handle(actor, "poll", null).card()).isEqualTo(second);
+            tasks.transition(actor, Long.parseLong(task), "pending", "completed", null);
+            assertThat(service.handle(actor, "poll", null).card()).isNull();
+            assertThat(jdbc.queryForObject("SELECT status FROM intervention WHERE id=?", String.class, second.id()))
+                    .isEqualTo("withdrawn");
+        }
+
+        @Test
+        void oneCardOneResponseAndNoOutcome() {
+            var card = service.handle(actor, "poll", null).card();
+            assertThat(card.title()).isEqualTo("Read");
+            assertThat(service.handle(actor, "poll", null).card()).isEqualTo(card);
+            service.handle(actor, "dismiss", card.id());
+            assertThat(service.handle(actor, "poll", null).card()).isNull();
+            assertThatThrownBy(() -> service.handle(actor, "dismiss", card.id()))
+                    .isInstanceOf(TaskUseCase.Conflict.class);
+            assertThat(jdbc.queryForObject("SELECT state FROM task", String.class))
+                    .isEqualTo("pending");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outcome", Integer.class))
+                    .isZero();
+            assertThatThrownBy(() -> service.handle(new TaskUseCase.Actor(OTHER), "poll", null))
+                    .isInstanceOf(WorkspaceUseCase.AccessDenied.class);
+        }
+
+        @Test
+        void snoozeAndReschedule() {
+            var card = service.handle(actor, "poll", null).card();
+            service.handle(actor, "later", card.id());
+            assertThat(service.handle(actor, "poll", null).card()).isNull();
+            assertThat(jdbc.queryForObject(
+                            "SELECT TIME_FORMAT(due_at,'%H:%i') FROM intervention WHERE status='queued'", String.class))
+                    .isEqualTo("13:15");
+            plan(1, "13:20", false);
+            assertThat(service.handle(actor, "poll", null).card()).isNull();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM intervention WHERE status='withdrawn'", Integer.class))
+                    .isOne();
+        }
+
+        @Test
+        void quietAndFiveMinutes() {
+            service.handle(actor, "mute", null);
+            assertThat(service.handle(actor, "poll", null).card()).isNull();
+            service.handle(actor, "unmute", null);
+            service.handle(actor, "disable", null);
+            var card = service.handle(actor, "poll", null).card();
+            service.handle(actor, "smaller", card.id());
+            assertThat(jdbc.queryForObject("SELECT state FROM task", String.class))
+                    .isEqualTo("active");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_session", Integer.class))
+                    .isOne();
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outcome", Integer.class))
+                    .isZero();
+        }
+
+        @Test
+        void expiredDoesNotCountAsRejection() {
+            var prompt = service.handle(actor, "poll", null).card();
+            jdbc.update("UPDATE intervention SET shown_at=DATE_SUB(shown_at,INTERVAL 5 MINUTE)");
+            assertThat(service.handle(actor, "poll", null).card()).isNull();
+            assertThat(jdbc.queryForObject("SELECT status FROM intervention WHERE id=?", String.class, prompt.id()))
+                    .isEqualTo("expired");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM feedback", Integer.class))
+                    .isZero();
+        }
+
+        @Test
+        void reduceOnlySuggestionsAndAllowManualReset() {
+            plan(1, "13:04", true);
+            for (int i = 0; i < 2; i++) {
+                jdbc.update(
+                        "INSERT INTO intervention(task_id,kind,status,due_at,shown_at) VALUES(?,?,'shown','2026-11-30 10:00','2026-11-30 10:00')",
+                        task,
+                        "auto1:" + i);
+                jdbc.update("INSERT INTO feedback SELECT MAX(id),'reject','2026-11-30 10:01' FROM intervention");
+            }
+            var card = service.handle(actor, "poll", null).card();
+            assertThat(card.suggested()).isTrue();
+            assertThat(service.handle(actor, "reject", card.id()).suggestions()).isFalse();
+            assertThat(service.handle(actor, "poll", null).suggestions()).isFalse();
+            assertThat(service.handle(actor, "enable", null).suggestions()).isTrue();
+        }
     }
 
     // Reuse the authenticated MySQL fixture so ownership and task writes exercise the same transaction boundary.

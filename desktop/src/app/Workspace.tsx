@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { BrandMark } from "../shared/ui/BrandMark";
 import { LanguageSwitch } from "../shared/ui/LanguageSwitch";
 import { useLanguage } from "../shared/language";
 import { TaskWorkspace } from "../features/tasks/TaskWorkspace";
 import { PlanWorkspace } from "../features/plans/PlanWorkspace";
 import { tasks } from "../platform/tasks";
+import { Reminders } from "./Reminders";
 import { Backup } from "./Backup";
 import { plans } from "../platform/plans";
 
@@ -19,8 +20,19 @@ export function Workspace({
   onSessionExpired: () => void;
 }) {
   const { t } = useLanguage();
+  const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
   const [planning, setPlanning] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const started = useRef<((id: string) => void) | null>(null);
+  const [target, setTarget] = useState<{ day: string; key: number }>();
+  function refresh() {
+    setRevision((n) => n + 1);
+  }
+  function editDay(day: string) {
+    if (!dirty) setTarget((prev) => ({ day, key: (prev?.key ?? 0) + 1 }));
+    setPlanning(true);
+  }
   return (
     <main className="lp-work">
       <header className="lp-head">
@@ -41,18 +53,37 @@ export function Workspace({
           </button>
         </nav>
         <div className="lp-user">
+          <Reminders
+            anchor={anchor}
+            onSessionExpired={onSessionExpired}
+            dirty={dirty}
+            revision={revision}
+            onStart={(id) => started.current?.(id)}
+            onEdit={editDay}
+          />
           <Backup onSessionExpired={onSessionExpired} />
           <LanguageSwitch />
           <span aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>
           <b title={zone}>{username}</b>
         </div>
       </header>
+      <div ref={setAnchor} className="notice-area" />
       <div hidden={planning}>
-        <TaskWorkspace api={tasks} zone={zone} onSessionExpired={onSessionExpired} />
+        <TaskWorkspace
+          started={started}
+          onChange={refresh}
+          onPlan={() => setPlanning(true)}
+          api={tasks}
+          zone={zone}
+          onSessionExpired={onSessionExpired}
+        />
       </div>
       {(planning || dirty) && (
         <div hidden={!planning}>
           <PlanWorkspace
+            key={target?.key}
+            initialDay={target?.day}
+            onSaved={refresh}
             active={planning}
             api={plans}
             tasks={tasks}

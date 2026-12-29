@@ -58,6 +58,7 @@ fn run() -> Result<(), &'static str> {
         .map_err(|_| "HOST_WINDOW_FAILED")?;
 
     app.run(move |handle, event| match event {
+        tauri::RunEvent::Ready => tray::monitor(handle.clone()),
         tauri::RunEvent::WindowEvent {
             label,
             event: tauri::WindowEvent::CloseRequested { api, .. },

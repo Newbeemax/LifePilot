@@ -1,5 +1,5 @@
 import { useLanguage } from "../../shared/language";
-import { useEffect, useRef, useState } from "react";
+import { type Ref, useImperativeHandle, useEffect, useRef, useState } from "react";
 import type { Task, TaskApi, TaskInput } from "../../shared/tasks";
 
 import { TaskList, filters, type Filter } from "./TaskList";
@@ -12,6 +12,9 @@ import "./tasks.css";
 export type { Task, TaskApi, TaskInput } from "../../shared/tasks";
 
 type Props = Readonly<{
+  started?: Ref<(id: string) => void>;
+  onChange?: () => void;
+  onPlan?: (() => void) | undefined;
   api: TaskApi;
   zone: string;
   onSessionExpired: () => void;
@@ -49,10 +52,27 @@ function QuietScene() {
 }
 
 /** Coordinates loading, session expiry and one write at a time for this signed-in workspace. */
-export function TaskWorkspace({ api, zone, onSessionExpired }: Props) {
+export function TaskWorkspace({
+  api,
+  zone,
+  onSessionExpired,
+  started,
+  onChange,
+  onPlan,
+}: Props) {
   const { t, locale } = useLanguage();
   const [list, setList] = useState(() => new TaskList());
   const { items: tasks, cursor } = list;
+  useImperativeHandle(
+    started,
+    () => (id: string) => {
+      setList((previous) => {
+        const row = previous.items.find((item) => item.id === id);
+        return row ? previous.save({ ...row, state: "active" }) : previous;
+      });
+    },
+    [],
+  );
   const [filter, setFilter] = useState<Filter>("open");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [busy, setBusy] = useState(true);
@@ -118,6 +138,7 @@ export function TaskWorkspace({ api, zone, onSessionExpired }: Props) {
     return run(async () => {
       const result = await action();
       setList((prev) => prev.save(result));
+      onChange?.();
       setEditor(null);
       if (filter === "closed" && !TaskList.closed(result)) setFilter("open");
     });
@@ -212,6 +233,7 @@ export function TaskWorkspace({ api, zone, onSessionExpired }: Props) {
             busy={busy}
             change={change}
             setEditor={setEditor}
+            onPlan={onPlan}
             closeEditor={closeEditor}
           />
         ))}
