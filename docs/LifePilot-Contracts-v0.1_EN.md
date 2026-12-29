@@ -1,10 +1,10 @@
 # LifePilot  /  Communication contracts  v0.1
 
-## 0.1.6   Implementation status
+## 0.1.7   Implementation status
 
 ### Active channels
 
-The main window uses the 12 commands registered in contracts/v1/transport.json. The host fixes the loopback port at 18080 for development and 18081 for the installed app.
+The main window has 13 IPC commands. The draft command targets POST /api/v1/drafts in the installed app. Both device and session checks apply. Development uses port 18080 and installed builds use 18081.
 
 ### Installed app only
 
@@ -12,7 +12,7 @@ POST /api/v1/activity manages recording, exclusions and daily totals. POST /api/
 
 ### Write boundaries
 
-Links and feedback cannot confirm outcomes. Host-initiated restore checks ownership and device history. Python exposes only a health endpoint. Model recommendations run through a separate CLI.
+generate and poll share a session and request ID. confirm submits reviewed entries separately. Java calls POST /internal/v1/drafts with a dedicated token. The model cannot save tasks or outcomes.
 
 The following sections and diagrams preserve the v0.1 design baseline. This page and the current contracts define runtime behaviour.
 

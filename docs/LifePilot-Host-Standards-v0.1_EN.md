@@ -1,14 +1,14 @@
 # LifePilot  /  Desktop host standards  v0.1
 
-## 0.1.6   Implementation status
+## 0.1.7   Implementation status
 
 ### Desktop host
 
 The Windows installation manages Java and MySQL. Closing the window hides it in the tray when available. Quit ends the services. Start at sign-in is opt-in.
 
-### Session and sampling
+### Sessions and draft requests
 
-Rust checks the window origin and command arguments and manages session credentials. After sign-in and consent, the native timer requests a sample every five seconds. Java rechecks permissions before reading the foreground app.
+Rust checks origin, payload and session. draft accepts only generate, poll and confirm. Short polls keep the session available during inference. The WebView never receives the model token. After consent, Java rechecks permission on each five-second sample.
 
 ### Privacy boundary
 
