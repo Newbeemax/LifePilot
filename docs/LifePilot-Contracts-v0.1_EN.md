@@ -1,5 +1,21 @@
 # LifePilot  /  Communication contracts  v0.1
 
+## 0.1.6   Implementation status
+
+### Active channels
+
+The main window uses the 12 commands registered in contracts/v1/transport.json. The host fixes the loopback port at 18080 for development and 18081 for the installed app.
+
+### Installed app only
+
+POST /api/v1/activity manages recording, exclusions and daily totals. POST /api/v1/focus accepts get, link, unlink, watch, off, poll, correct and dismiss. Both require device authentication and a signed-in session.
+
+### Write boundaries
+
+Links and feedback cannot confirm outcomes. Host-initiated restore checks ownership and device history. Python exposes only a health endpoint. Model recommendations run through a separate CLI.
+
+The following sections and diagrams preserve the v0.1 design baseline. This page and the current contracts define runtime behaviour.
+
 ## 01   Boundaries and activation
 
 This document defines v1 communication for lightweight B3. Document revision v0.1 tracks the engineering baseline. Interface version v1 identifies compatibility. No business request currently spans all four components. Examples are test inputs only. Desktop startup is independent of the backend.

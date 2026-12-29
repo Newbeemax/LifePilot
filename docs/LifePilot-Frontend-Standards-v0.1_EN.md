@@ -1,5 +1,21 @@
 # LifePilot  /  Frontend engineering standards  v0.1
 
+## 0.1.6   Implementation status
+
+### Task row and activity panel
+
+TaskApps manages links per task. Linking a tool leaves recording off. The Local activity panel requests separate consent for app names, intervals and optional idle detection.
+
+### Check-in conditions
+
+With recording and idle detection enabled, use a linked tool during a single running task, then switch directly to the chosen check-in app for five minutes. Idle time, unknown apps and Do not disturb interrupt detection.
+
+### User feedback
+
+FocusPrompt asks at most once per session and at least 30 minutes apart across tasks. Dismissal and correction only submit feedback. Users separately confirm partial completion, completion or cancellation.
+
+The following sections and diagrams preserve the v0.1 design baseline. This page and the current contracts define runtime behaviour.
+
 ## 01   Modules and dependency direction
 
 The lightweight B3 desktop UI lives in desktop/src. Node.js 24 and npm build the React 19, TypeScript 5.9, Vite 7 and Tailwind CSS 4 application. The current static launch screen starts without Docker or a backend service.

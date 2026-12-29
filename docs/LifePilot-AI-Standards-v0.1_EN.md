@@ -1,5 +1,21 @@
 # LifePilot  /  AI service standards  v0.1
 
+## 0.1.6   Implementation status
+
+### Local model
+
+The optional local-model profile runs qwen3.5:4b with Ollama. Weights use a separate volume. The inference network publishes no host port. The Windows installer uses local rules and contains no model.
+
+### Tool suggestions
+
+app.suggest_tool reads a task and 1 to 20 approved executable names from standard input. The result is a one-based choice, or zero to abstain. The model cannot read the database or create a link.
+
+### Runtime and fallback
+
+Explicit warm-up uses synthetic input and allows up to 150 seconds. Normal requests have a 25-second budget. Failures and invalid choices produce no writes or cloud fallback. The README lists startup and verification commands.
+
+The following sections and diagrams preserve the v0.1 design baseline. This page and the current contracts define runtime behaviour.
+
 ## 01   Service scope and module boundaries
 
 The lightweight B3 architecture treats AI as an optional internal service. Only GET /health is available. Synthetic tests exercise the adapter and result checks. No inference route, provider or Java caller is connected. Core operations must work independently of AI.
