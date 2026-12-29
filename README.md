@@ -122,11 +122,6 @@ On a new PC, sign in with the same username and choose **Backup → Preview rest
 
 换机时先用同名账户登录，在创建任务或另行导出之前选择**备份 → 预览恢复**。首次确认后，空资料库绑定备份中的资料库标识。已绑定的资料库仅接受自身的备份。归属校验仅限本地，不提供云端身份验证。目标库存在设备活动或任务应用关联时，恢复会被阻止。预览使用隔离的 MySQL 库，确认后通过事务替换资料、重置授权并暂停感知。替换前请另存需要保留的当前资料。恢复后重新登录。
 
-- [需求、三阶段开发规划、架构与验收标准](docs/LifePilot-v0.1_CH.md)
-- [可编辑的 Word 评审版](docs/LifePilot-v0.1_CH.docx)
-
-English edition · [Requirements and roadmap](docs/LifePilot-v0.1_EN.md) · [Word review copy](docs/LifePilot-v0.1_EN.docx)
-
 ## Components / 工程结构
 
 | Directory | Role | 职责 |
@@ -161,6 +156,7 @@ v0.1 文档记录初始设计。早期图中标为预留的桌面宿主与 Java 
 | React and TypeScript / 前端规范 | [Markdown](docs/LifePilot-Frontend-Standards-v0.1_EN.md) · [Word](docs/LifePilot-Frontend-Standards-v0.1_EN.docx) | [Markdown](docs/LifePilot-Frontend-Standards-v0.1_CH.md) · [Word](docs/LifePilot-Frontend-Standards-v0.1_CH.docx) |
 | Tauri and Rust / 桌面宿主规范 | [Markdown](docs/LifePilot-Host-Standards-v0.1_EN.md) · [Word](docs/LifePilot-Host-Standards-v0.1_EN.docx) | [Markdown](docs/LifePilot-Host-Standards-v0.1_CH.md) · [Word](docs/LifePilot-Host-Standards-v0.1_CH.docx) |
 | Java and Spring Boot / 后端规范 | [Markdown](docs/LifePilot-Java-Standards-v0.1_EN.md) · [Word](docs/LifePilot-Java-Standards-v0.1_EN.docx) | [Markdown](docs/LifePilot-Java-Standards-v0.1_CH.md) · [Word](docs/LifePilot-Java-Standards-v0.1_CH.docx) |
+| AI planning design v0.1.9 / AI 时间识别与智能排程设计 | [Markdown](docs/LifePilot-AI-Planning-v0.1.9_EN.md) · [Word](docs/LifePilot-AI-Planning-v0.1.9_EN.docx) | [Markdown](docs/LifePilot-AI-Planning-v0.1.9_CH.md) · [Word](docs/LifePilot-AI-Planning-v0.1.9_CH.docx) |
 | AI service / AI 服务规范 | [Markdown](docs/LifePilot-AI-Standards-v0.1_EN.md) · [Word](docs/LifePilot-AI-Standards-v0.1_EN.docx) | [Markdown](docs/LifePilot-AI-Standards-v0.1_CH.md) · [Word](docs/LifePilot-AI-Standards-v0.1_CH.docx) |
 | MySQL schema and transactions / 数据库设计与事务 | [Markdown](docs/LifePilot-MySQL-v0.1_EN.md) · [Word](docs/LifePilot-MySQL-v0.1_EN.docx) | [Markdown](docs/LifePilot-MySQL-v0.1_CH.md) · [Word](docs/LifePilot-MySQL-v0.1_CH.docx) |
 | Table relationships and fields / 表关系与字段字典 | [Markdown](docs/LifePilot-Tables-v0.1_EN.md) · [Word](docs/LifePilot-Tables-v0.1_EN.docx) | [Markdown](docs/LifePilot-Tables-v0.1_CH.md) · [Word](docs/LifePilot-Tables-v0.1_CH.docx) |
