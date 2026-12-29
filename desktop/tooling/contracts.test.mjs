@@ -26,6 +26,7 @@ it("keeps desktop permissions and the Java HTTP surface explicit", () => {
     "load_plan",
     "confirm_plan",
     "language",
+    "transfer",
   ]);
   expect(java.info.version).toBe("v" + wire.version);
   expect(java.servers.map((server) => server.url)).toEqual([wire.java.origin]);

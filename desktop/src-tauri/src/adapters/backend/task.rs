@@ -4,6 +4,7 @@ use reqwest::{header, Client, RequestBuilder};
 use serde_json::{json, Value};
 
 pub(crate) enum WorkspaceRequest {
+    Transfer(String, String),
     Plan(super::plan::PlanRequest),
     List(Option<i64>),
     Create(Value),
@@ -73,6 +74,12 @@ impl WorkspaceRequest {
         let object = args.as_object()?;
         let count = object.len();
         match command {
+            "transfer" if count == 2 => {
+                let mode = args["mode"].as_str()?;
+                let locale = args["locale"].as_str()?;
+                (matches!(mode, "export" | "restore") && matches!(locale, "en-AU" | "zh-CN"))
+                    .then(|| Self::Transfer(mode.to_owned(), locale.to_owned()))
+            }
             "load_plan" | "confirm_plan" => {
                 super::plan::PlanRequest::parse(command, args).map(Self::Plan)
             }
@@ -113,6 +120,12 @@ impl WorkspaceRequest {
     pub(super) fn request(&self, client: &Client, api: LocalApi) -> RequestBuilder {
         let tasks = api.tasks();
         let (builder, body) = match self {
+            // A local file picker and explicit restore confirmation take longer than ordinary requests.
+            Self::Transfer(mode, locale) => {
+                return client
+                    .post(format!("{}/{mode}/{locale}", api.transfer()))
+                    .timeout(std::time::Duration::from_secs(720));
+            }
             Self::Plan(plan) => return plan.request(client, api),
             Self::List(None) => return client.get(tasks),
             Self::List(Some(before)) => return client.get(format!("{tasks}?before={before}")),
@@ -127,6 +140,13 @@ impl WorkspaceRequest {
 
     pub(super) fn response(&self, data: Value) -> Option<Value> {
         match self {
+            Self::Transfer(mode, _) => {
+                let status = data["status"].as_str()?;
+                (matches!(status, "cancelled" | "conflict" | "unavailable")
+                    || (mode == "export" && matches!(status, "saved" | "write_failed" | "exists"))
+                    || (mode == "restore" && matches!(status, "restored" | "restore_failed")))
+                .then(|| json!({"status": status}))
+            }
             Self::Plan(plan) => plan.response(data),
             Self::List(_) => {
                 let items = data["items"].as_array()?;
@@ -155,6 +175,26 @@ impl WorkspaceRequest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transfer_never_takes_paths_or_credentials() -> Result<(), Box<dyn std::error::Error>> {
+        let args = json!({"mode":"restore","locale":"zh-CN"});
+        let req = WorkspaceRequest::parse("transfer", &args).ok_or("transfer")?;
+        assert_eq!(
+            req.request(&Client::new(), LocalApi::Desktop)
+                .build()?
+                .url()
+                .as_str(),
+            "http://127.0.0.1:18081/api/v1/transfer/restore/zh-CN"
+        );
+        assert!(req.response(json!({"status":"saved"})).is_none());
+        for key in ["path", "password", "subject"] {
+            let mut extra = args.clone();
+            extra[key] = json!("unexpected");
+            assert!(WorkspaceRequest::parse("transfer", &extra).is_none());
+        }
+        Ok(())
+    }
 
     const KEY: &str = "c305d3de-2909-4636-97fb-8e13160a0193";
     const LAST: &str = "9223372036854775807";

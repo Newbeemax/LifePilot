@@ -6,13 +6,23 @@ LifePilot 是一款本地优先的 Windows 桌面执行助手。开发预览版�
 
 ## Windows installer prototype / Windows 安装原型
 
-The Windows x64 installer (0.1.1) bundles Java 21 and MySQL 8.4. Users do not need to install Java, MySQL or Docker. Setup needs internet access if WebView2 is missing. On first launch, create a local account. LifePilot manages a private database for the current Windows user. The Docker instructions below are for development.
+The Windows x64 installer (0.1.2) bundles Java 21 and MySQL 8.4. Users do not need to install Java, MySQL or Docker. Setup needs internet access if WebView2 is missing. On first launch, create a local account. LifePilot manages a private database for the current Windows user. The Docker instructions below are for development.
 
-Windows x64 安装原型（0.1.1）内置 Java 21 和 MySQL 8.4，用户无需自行安装 Java、MySQL 或 Docker。若缺少 WebView2，安装时需要联网。首次启动时创建本地账户，应用为当前 Windows 用户管理独立数据库。下方 Docker 配置仅用于开发。
+Windows x64 安装原型（0.1.2）内置 Java 21 和 MySQL 8.4，用户无需自行安装 Java、MySQL 或 Docker。若缺少 WebView2，安装时需要联网。首次启动时创建本地账户，应用为当前 Windows 用户管理独立数据库。下方 Docker 配置仅用于开发。
 
-Build with `./Build-Installer.ps1` on a Windows x64 build machine. Rerun setup to recover an interrupted installation. Rollback covers program files only. The prototype supports one local account and validates existing schemas. Automatic schema upgrades and encrypted archive transfer between PCs are pending.
+Build with `./Build-Installer.ps1` on a Windows x64 build machine. Rerun setup to recover an interrupted installation. Rollback covers program files only. The prototype supports one local account and validates existing schemas. Automatic schema upgrades remain pending.
 
-在 Windows x64 构建机上运行 `./Build-Installer.ps1` 打包。安装中断后可重新运行安装程序恢复，回退范围仅限程序文件。原型支持单个本地账户，对已有数据库只校验结构，尚未实现自动升级表结构及跨设备加密压缩包迁移。
+在 Windows x64 构建机上运行 `./Build-Installer.ps1` 打包。安装中断后可重新运行安装程序恢复，回退范围仅限程序文件。原型支持单个本地账户，对已有数据库只校验结构，尚未实现自动升级表结构。
+
+### Encrypted backup and restore / 加密备份与恢复
+
+In the installed app, select **Backup → Export backup**. Use a separate recovery passphrase (12–128 characters). Save the `.lpb` file and passphrase separately. The passphrase cannot be reset. V001 supports up to 50,000 rows and 8 MiB before compression. Device permissions, activity logs, app associations, device credentials and login passwords stay on the original PC.
+
+在安装版登录后选择**备份 → 导出备份**，设置 12 至 128 个字符的独立恢复口令。请分开保存 `.lpb` 文件和口令，口令无法重置。V001 最多支持 5 万行记录，压缩前上限为 8 MiB。设备授权、活动记录、应用关联、设备凭据和登录密码均不迁移。
+
+On a new PC, sign in with the same username and choose **Backup → Preview restore** before creating tasks or exporting another backup. A new empty workspace adopts the archive identity on confirmation. An existing bound workspace accepts only its own backups. This is a local identity check. It does not verify a cloud account. If the target has device activity or task–app links, restore is blocked. The preview uses an isolated MySQL schema. Confirmation replaces saved work in a transaction, resets permissions and pauses sensing. Save current work separately before replacing it. Sign in again after restore.
+
+换机时先用同名账户登录，在创建任务或另行导出之前选择**备份 → 预览恢复**。首次确认后，空资料库绑定备份中的资料库标识。已绑定的资料库仅接受自身的备份。归属校验仅限本地，不提供云端身份验证。目标库存在设备活动或任务应用关联时，恢复会被阻止。预览使用隔离的 MySQL 库，确认后通过事务替换资料、重置授权并暂停感知。替换前请另存需要保留的当前资料。恢复后重新登录。
 
 ## Components / 工程结构
 

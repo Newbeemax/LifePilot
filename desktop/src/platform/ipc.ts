@@ -8,6 +8,7 @@ type Command =
   | "transition_task"
   | "load_plan"
   | "confirm_plan"
+  | "transfer"
   | "language";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {

@@ -5,6 +5,7 @@ import { useLanguage } from "../shared/language";
 import { TaskWorkspace } from "../features/tasks/TaskWorkspace";
 import { PlanWorkspace } from "../features/plans/PlanWorkspace";
 import { tasks } from "../platform/tasks";
+import { Backup } from "./Backup";
 import { plans } from "../platform/plans";
 
 /** Keep the task form mounted when previewing a plan. Unsaved changes stay local. */
@@ -40,6 +41,7 @@ export function Workspace({
           </button>
         </nav>
         <div className="lp-user">
+          <Backup onSessionExpired={onSessionExpired} />
           <LanguageSwitch />
           <span aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>
           <b title={zone}>{username}</b>

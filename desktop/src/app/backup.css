@@ -1,0 +1,50 @@
+.lp-backup {
+  margin: auto;
+  width: min(470px, 92vw);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 26px;
+  background: #fff;
+  color: #173b39;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.55;
+  box-shadow: 0 24px 80px #0736302b;
+}
+.lp-backup::backdrop {
+  background: #082e3059;
+}
+.lp-backup h2 {
+  font-size: 21px;
+  font-weight: 650;
+}
+.lp-backup p {
+  margin: 12px 0;
+}
+.lp-backup [role="status"]:not(:empty) {
+  background: #eef7f4;
+  padding: 12px;
+  border-radius: 10px;
+}
+.lp-backup footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+.lp-work .lp-backup .lp-primary {
+  background: #09665e;
+  color: white;
+}
+.lp-work .lp-backup .lp-primary:hover {
+  background: #07514b;
+}
+@media (max-width: 540px) {
+  .lp-work .lp-user .lp-backup-open {
+    padding: 0 5px;
+  }
+  .lp-head .lp-user {
+    gap: 3px;
+  }
+}
