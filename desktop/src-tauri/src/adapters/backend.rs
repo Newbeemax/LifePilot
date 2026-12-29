@@ -1,5 +1,6 @@
 use super::runtime::{HostRuntime, LocalApi};
 mod activity;
+mod draft;
 mod focus;
 mod plan;
 mod session;
@@ -184,13 +185,13 @@ impl Session {
     async fn send(&self, cookie: &mut SessionCookie, call: WorkspaceRequest) -> Result<Value> {
         let response = cookie.send(call.request(&self.client, self.api)).await?;
         status(response.status())?;
-        let limit = if matches!(&call, WorkspaceRequest::Focus(_))
-            || matches!(
-                call,
-                WorkspaceRequest::List(_)
-                    | WorkspaceRequest::Plan(_)
-                    | WorkspaceRequest::Activity(_)
-            ) {
+        let limit = if matches!(
+            &call,
+            WorkspaceRequest::Focus(_) | WorkspaceRequest::Draft(_)
+        ) || matches!(
+            call,
+            WorkspaceRequest::List(_) | WorkspaceRequest::Plan(_) | WorkspaceRequest::Activity(_)
+        ) {
             128 * 1024
         } else {
             4096

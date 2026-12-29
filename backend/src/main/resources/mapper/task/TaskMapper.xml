@@ -26,6 +26,12 @@
         INSERT INTO task (request_key, title, manual, due_at, suggested, created_at)
         VALUES (UUID_TO_BIN(#{key}), #{title}, #{priority,jdbcType=TINYINT}, #{due,jdbcType=TIMESTAMP}, #{suggested}, #{at})
     </insert>
+    <update id="attach">
+        UPDATE task SET parent_id = #{parent} WHERE id = #{id} AND parent_id IS NULL
+    </update>
+    <select id="parent" resultType="java.lang.Long">
+        SELECT parent_id FROM task WHERE id = #{id}
+    </select>
     <update id="edit">
         UPDATE task SET title = #{title}, manual = #{priority,jdbcType=TINYINT},
             due_at = #{due,jdbcType=TIMESTAMP}, suggested = #{suggested}

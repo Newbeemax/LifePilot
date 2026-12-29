@@ -1,0 +1,124 @@
+.lp-work .draft-launch {
+  background: #fff;
+  border: 1px solid #bcded2;
+  margin-left: auto;
+  font-size: 14px;
+}
+.draft-panel {
+  margin: auto;
+  width: min(720px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 22px 64px #1638322b;
+  color: var(--color-ink);
+  background: white;
+}
+.draft-panel::backdrop {
+  background: #153b3554;
+}
+.draft-panel header,
+.draft-panel footer,
+.draft-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.draft-panel header {
+  margin-bottom: 16px;
+}
+.draft-panel h2 {
+  font-size: 21px;
+  font-weight: 650;
+}
+.draft-switch {
+  justify-content: flex-start;
+  margin-bottom: 12px;
+}
+.draft-panel [aria-pressed="true"] {
+  background: #ddf3ea;
+}
+.draft-panel textarea,
+.draft-panel input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #b5d1c9;
+  border-radius: 9px;
+  padding: 9px 10px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  box-sizing: border-box;
+}
+.draft-panel textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+.draft-panel p,
+.draft-panel blockquote {
+  margin: 12px 0;
+  color: var(--subtle);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.draft-panel blockquote {
+  padding: 10px 14px;
+  background: #f2f8f6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-height: 110px;
+  overflow: auto;
+  border-radius: 10px;
+}
+.draft-panel fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.draft-entry {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) 210px 36px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.draft-entry strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.draft-panel footer {
+  position: sticky;
+  bottom: -24px;
+  padding: 14px 0;
+  background: white;
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+}
+.lp-work .draft-panel .draft-primary {
+  background: #096856;
+  color: white;
+  padding: 0 18px;
+}
+.lp-work .draft-panel .draft-primary:enabled:hover {
+  background: #085244;
+}
+.draft-panel [role="alert"] {
+  color: #993f2f;
+}
+@media (max-width: 680px) {
+  .draft-entry {
+    grid-template-columns: 54px minmax(0, 1fr) 36px;
+  }
+  .draft-entry input[type="datetime-local"] {
+    grid-column: 2;
+  }
+  .draft-entry button {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}

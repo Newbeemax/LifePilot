@@ -5,6 +5,7 @@ import { useLanguage } from "../shared/language";
 import { TaskWorkspace } from "../features/tasks/TaskWorkspace";
 import { PlanWorkspace } from "../features/plans/PlanWorkspace";
 import { tasks } from "../platform/tasks";
+import { TaskDrafts } from "./TaskDrafts";
 import { Reminders } from "./Reminders";
 import { TaskApps, FocusPrompt } from "./TaskApps";
 import type { Task } from "../shared/tasks";
@@ -84,6 +85,9 @@ export function Workspace({
       </div>
       <div hidden={planning}>
         <TaskWorkspace
+          drafts={(saved, disabled) => (
+            <TaskDrafts disabled={disabled} saved={saved} expired={onSessionExpired} />
+          )}
           started={started}
           onApps={setAppTask}
           onChange={refresh}

@@ -87,6 +87,15 @@ class LocalQwen:
             "options": {"temperature": 0, "num_ctx": 2048, "num_predict": 48},
             "keep_alive": "5m",
         }
+        answer = await self.chat(payload, seconds)
+        try:
+            choice = ToolChoice.model_validate(answer)
+            return choice.model_dump() if choice.choice <= len(request.apps) else None
+        except ValueError:
+            return None
+
+    async def chat(self, payload: object, seconds: float) -> object:
+        """Bound transport and decode only completed local responses."""
         async with httpx2.AsyncClient(
             transport=self.transport,
             trust_env=False,
@@ -106,8 +115,6 @@ class LocalQwen:
             result = json.loads(raw)
             if result["done"] is not True or result.get("done_reason") != "stop":
                 return None
-            answer = json.loads(result["message"]["content"])
-            choice = ToolChoice.model_validate(answer)
-            return choice.model_dump() if choice.choice <= len(request.apps) else None
+            return json.loads(result["message"]["content"])
         except (TypeError, KeyError, ValueError):
             return None

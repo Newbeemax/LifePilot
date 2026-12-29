@@ -42,6 +42,16 @@ class MySqlTaskRepository implements TaskRepository {
     }
 
     @Override
+    public void attach(long id, long parent) {
+        requireOne(mapper.attach(id, parent));
+    }
+
+    @Override
+    public Long parent(long id) {
+        return mapper.parent(id);
+    }
+
+    @Override
     public void edit(long id, Task.Fields fields, int suggested) {
         requireOne(mapper.edit(id, fields.title(), fields.priority(), utc(fields.dueAt()), suggested));
     }
