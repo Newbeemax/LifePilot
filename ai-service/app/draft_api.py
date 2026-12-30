@@ -12,10 +12,17 @@ from starlette.responses import Response
 from app.drafts import DraftGenerator, DraftInput, DraftOutput
 from app.http_errors import install_error_handlers
 from app.inference import ModelAdapter, invoke
+from app.planning.grounding import Grounding
+from app.planning.interpreter import LocalInterpreter
+from app.planning.schemas import Interpretation, InterpretationInput, Proposals
 from app.qwen import LocalQwen
 
 
-def create_app(token: str, model: ModelAdapter[DraftInput]) -> FastAPI:
+def create_app(
+    token: str,
+    model: ModelAdapter[DraftInput],
+    interpreter: ModelAdapter[InterpretationInput] | None = None,
+) -> FastAPI:
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     install_error_handlers(api)
     lock = asyncio.Lock()
@@ -49,6 +56,20 @@ def create_app(token: str, model: ModelAdapter[DraftInput]) -> FastAPI:
             raise HTTPException(503)
         return result
 
+    @api.post("/internal/v1/interpret")
+    async def interpret(body: InterpretationInput) -> Interpretation:
+        # Drafts and interpretation share one local inference slot.
+        if lock.locked():
+            raise HTTPException(429)
+        async with lock:
+            result = await invoke(interpreter, body, Proposals, timeout_seconds=28)
+        if not isinstance(result, Proposals):
+            raise HTTPException(503)
+        try:
+            return Grounding(body.text).interpret(result)
+        except ValueError:
+            raise HTTPException(503) from None
+
     return api
 
 
@@ -56,4 +77,5 @@ def production() -> FastAPI:
     token = Path("/run/secrets/draft_token").read_text(encoding="ascii").strip()
     if not re.fullmatch("[a-fA-F0-9]{64}", token):
         raise RuntimeError("Missing task AI configuration")
-    return create_app(token, DraftGenerator(LocalQwen()))
+    client = LocalQwen()
+    return create_app(token, DraftGenerator(client), LocalInterpreter(client))
