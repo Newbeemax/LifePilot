@@ -1,0 +1,112 @@
+.lp-head .activity-open svg {
+  width: 20px;
+  height: 20px;
+}
+.lp-work .activity-open {
+  padding: 0 7px;
+  position: relative;
+}
+.activity-open[data-live="true"]::after {
+  content: "";
+  position: absolute;
+  right: 2px;
+  top: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #0b8760;
+}
+.lp-work .activity-panel {
+  width: min(540px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.activity-panel fieldset {
+  border: 0;
+  min-width: 0;
+}
+.activity-panel header,
+.activity-line,
+.activity-actions,
+.activity-panel label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.activity-panel header,
+.activity-line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.activity-panel section {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.activity-panel h3,
+.activity-panel strong {
+  font-weight: 650;
+}
+.activity-panel p {
+  font-size: 13px;
+  color: #47645f;
+  margin: 8px 0;
+}
+.activity-panel label {
+  min-height: 30px;
+  cursor: pointer;
+}
+.activity-panel input {
+  accent-color: #09665e;
+}
+.activity-panel input:not([type="checkbox"]) {
+  background: white;
+  border: 1px solid #a8c6bf;
+  border-radius: 8px;
+  padding: 6px 9px;
+  min-width: 0;
+}
+.activity-panel form input {
+  flex: 1;
+}
+.activity-panel .activity-permissions {
+  padding: 16px;
+  background: #edf7f3;
+  border-radius: 14px;
+  border: 0;
+}
+.activity-actions {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.activity-usage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30% auto;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0;
+  font-variant-numeric: tabular-nums;
+}
+.activity-usage meter {
+  width: 100%;
+}
+.lp-work .activity-panel .activity-delete,
+.activity-panel [role="alert"] {
+  color: #a23328;
+}
+@media (max-width: 850px) {
+  .lp-head .lp-user {
+    max-width: none;
+  }
+  .lp-head .lp-user b,
+  .lp-head .lp-user span {
+    display: none;
+  }
+  .lp-head {
+    flex-wrap: wrap;
+  }
+  .lp-work .activity-open {
+    padding: 0 3px;
+  }
+}

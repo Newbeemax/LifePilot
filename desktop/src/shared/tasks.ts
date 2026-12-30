@@ -16,6 +16,7 @@ export type TaskInput = {
 };
 export type Task = TaskInput &
   Pick<Schemas["TaskResponse"], "id"> & {
+    readonly parentId?: string | null;
     state: (typeof taskStates)[number];
     suggested: 1 | 2 | 3;
   };

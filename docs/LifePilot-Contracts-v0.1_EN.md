@@ -1,5 +1,21 @@
 # LifePilot  /  Communication contracts  v0.1
 
+## 0.1.8   Implementation status
+
+### Active channels
+
+The main window has 13 IPC commands. The draft command targets POST /api/v1/drafts in the installed app. Both device and session checks apply. Development uses port 18080 and installed builds use 18081. TaskResponse.parentId is a required decimal string or null. Ordinary create and edit requests cannot set it.
+
+### Installed app only
+
+POST /api/v1/activity manages recording, exclusions and daily totals. POST /api/v1/focus accepts get, link, unlink, watch, off, poll, correct and dismiss. Both require device authentication and a signed-in session.
+
+### Write boundaries
+
+generate and poll share a session and request ID. confirm submits reviewed entries separately. Java calls POST /internal/v1/drafts with a dedicated token. The model cannot save tasks or outcomes.
+
+The following sections and diagrams preserve the v0.1 design baseline. This page and the current contracts define runtime behaviour.
+
 ## 01   Boundaries and activation
 
 This document defines v1 communication for lightweight B3. Document revision v0.1 tracks the engineering baseline. Interface version v1 identifies compatibility. No business request currently spans all four components. Examples are test inputs only. Desktop startup is independent of the backend.

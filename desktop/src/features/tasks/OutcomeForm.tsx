@@ -8,14 +8,18 @@ export function OutcomeForm({
   task,
   busy,
   confirm,
+  onPlan,
+  onTry,
   cancel,
 }: {
   task: Task;
   busy: boolean;
   confirm: (state: Outcome, note?: string) => void;
+  onPlan?: (() => void) | undefined;
+  onTry: () => void;
   cancel: () => void;
 }) {
-  const { t } = useLanguage();
+  const { t, text: l } = useLanguage();
   const [choice, setChoice] = useState<Outcome>("completed");
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -43,6 +47,30 @@ export function OutcomeForm({
               ),
           )}
         </div>
+        {choice === "cancelled" && (
+          <div className="lp-alternatives">
+            <p>
+              {l(
+                "今天先放下也可以。想换个时间，或再试五分钟吗？",
+                "It’s fine to leave this for today. Reschedule or try five minutes?",
+              )}
+            </p>
+            <button type="button" onClick={task.state === "active" ? cancel : onTry}>
+              {l("先试五分钟", "Try 5 min")}
+            </button>
+            {onPlan && (
+              <button
+                type="button"
+                onClick={() => {
+                  cancel();
+                  onPlan();
+                }}
+              >
+                {l("调整计划", "Adjust plan")}
+              </button>
+            )}
+          </div>
+        )}
         <div className="lp-line">
           <input
             className="lp-title"

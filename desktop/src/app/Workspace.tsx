@@ -1,10 +1,16 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { BrandMark } from "../shared/ui/BrandMark";
 import { LanguageSwitch } from "../shared/ui/LanguageSwitch";
 import { useLanguage } from "../shared/language";
 import { TaskWorkspace } from "../features/tasks/TaskWorkspace";
 import { PlanWorkspace } from "../features/plans/PlanWorkspace";
 import { tasks } from "../platform/tasks";
+import { TaskDrafts } from "./TaskDrafts";
+import { Reminders } from "./Reminders";
+import { TaskApps, FocusPrompt } from "./TaskApps";
+import type { Task } from "../shared/tasks";
+import { Activity } from "./Activity";
+import { Backup } from "./Backup";
 import { plans } from "../platform/plans";
 
 /** Keep the task form mounted when previewing a plan. Unsaved changes stay local. */
@@ -18,8 +24,29 @@ export function Workspace({
   onSessionExpired: () => void;
 }) {
   const { t } = useLanguage();
+  const [appTask, setAppTask] = useState<Task>();
+  const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
   const [planning, setPlanning] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const started = useRef<((id: string) => void) | null>(null);
+  const [goal, setGoal] = useState<string>();
+  const chooseGoal = useRef<((id: string) => void) | null>(null);
+  function planSteps(id: string) {
+    if (!dirty) setTarget(undefined);
+    setGoal(id);
+    chooseGoal.current?.(id);
+    setPlanning(true);
+  }
+  const [target, setTarget] = useState<{ day: string; key: number }>();
+  function refresh() {
+    setRevision((n) => n + 1);
+  }
+  function editDay(day: string) {
+    setGoal(undefined);
+    if (!dirty) setTarget((prev) => ({ day, key: (prev?.key ?? 0) + 1 }));
+    setPlanning(true);
+  }
   return (
     <main className="lp-work">
       <header className="lp-head">
@@ -40,17 +67,54 @@ export function Workspace({
           </button>
         </nav>
         <div className="lp-user">
+          <Reminders
+            anchor={anchor}
+            onSessionExpired={onSessionExpired}
+            dirty={dirty}
+            revision={revision}
+            onStart={(id) => started.current?.(id)}
+            onEdit={editDay}
+          />
+          <Activity onSessionExpired={onSessionExpired} />
+          <Backup onSessionExpired={onSessionExpired} />
           <LanguageSwitch />
           <span aria-hidden="true">{username.slice(0, 1).toUpperCase()}</span>
           <b title={zone}>{username}</b>
         </div>
       </header>
+      {appTask && (
+        <TaskApps
+          task={appTask}
+          close={() => setAppTask(undefined)}
+          expired={onSessionExpired}
+        />
+      )}
+      <div ref={setAnchor} className="notice-area">
+        <FocusPrompt revision={revision} expired={onSessionExpired} />
+      </div>
       <div hidden={planning}>
-        <TaskWorkspace api={tasks} zone={zone} onSessionExpired={onSessionExpired} />
+        <TaskWorkspace
+          drafts={(saved, disabled) => (
+            <TaskDrafts disabled={disabled} saved={saved} expired={onSessionExpired} />
+          )}
+          planSteps={planSteps}
+          started={started}
+          onApps={setAppTask}
+          onChange={refresh}
+          onPlan={() => setPlanning(true)}
+          api={tasks}
+          zone={zone}
+          onSessionExpired={onSessionExpired}
+        />
       </div>
       {(planning || dirty) && (
         <div hidden={!planning}>
           <PlanWorkspace
+            key={target?.key}
+            initialGoal={goal}
+            chooseGoal={chooseGoal}
+            initialDay={target?.day}
+            onSaved={refresh}
             active={planning}
             api={plans}
             tasks={tasks}

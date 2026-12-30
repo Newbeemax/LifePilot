@@ -1,5 +1,21 @@
 # LifePilot  /  Desktop host standards  v0.1
 
+## 0.1.7   Implementation status
+
+### Desktop host
+
+The Windows installation manages Java and MySQL. Closing the window hides it in the tray when available. Quit ends the services. Start at sign-in is opt-in.
+
+### Sessions and draft requests
+
+Rust checks origin, payload and session. draft accepts only generate, poll and confirm. Short polls keep the session available during inference. The WebView never receives the model token. After consent, Java rechecks permission on each five-second sample.
+
+### Privacy boundary
+
+The WebView cannot submit sample times or activity events. Exclusions remove affected links and check-in settings. Device permissions, links and activity history stay out of migration archives.
+
+The following sections and diagrams preserve the v0.1 design baseline. This page and the current contracts define runtime behaviour.
+
 ## 01   Runtime boundaries and responsibilities
 
 The lightweight B3 host in desktop/src-tauri uses Rust 2021 and Tauri 2. It opens the local launch screen without reading user activity, accessing a database or contacting Java. The Java core owns business rules and transactions.

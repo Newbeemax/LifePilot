@@ -17,6 +17,10 @@ public interface TaskRepository {
 
     void insert(UUID key, Task.Fields fields, int suggested, Instant at);
 
+    void attach(long id, long parent);
+
+    Long parent(long id);
+
     void edit(long id, Task.Fields fields, int suggested);
 
     void transition(TaskTransition change, Instant at);

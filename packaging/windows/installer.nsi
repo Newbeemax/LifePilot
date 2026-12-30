@@ -149,6 +149,11 @@ Section "Uninstall"
   SetRegView 64
   Delete "$SMPROGRAMS\LifePilot.lnk"
   Delete "$DESKTOP\LifePilot.lnk"
+  ; Only clear the opt-in command registered by this installation.
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "LifePilot"
+  ${If} $0 == '"$INSTDIR\LifePilot.exe" --background'
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "LifePilot"
+  ${EndIf}
   DeleteRegKey HKCU "${UNKEY}"
   ; Remove only shipped files. The per-user workspace lives outside the install directory.
   !include "${CLEANUP}"

@@ -42,6 +42,16 @@ class MySqlTaskRepository implements TaskRepository {
     }
 
     @Override
+    public void attach(long id, long parent) {
+        requireOne(mapper.attach(id, parent));
+    }
+
+    @Override
+    public Long parent(long id) {
+        return mapper.parent(id);
+    }
+
+    @Override
     public void edit(long id, Task.Fields fields, int suggested) {
         requireOne(mapper.edit(id, fields.title(), fields.priority(), utc(fields.dueAt()), suggested));
     }
@@ -55,7 +65,7 @@ class MySqlTaskRepository implements TaskRepository {
         if (change.startsSession()) requireOne(mapper.startSession(id, time));
         if (change.endsSession()) requireOne(mapper.closeSession(id, time));
         if (change.decision() != null) requireOne(mapper.recordOutcome(id, change.decision(), change.note(), time));
-        if (change.withdrawsReminders()) mapper.withdraw(id);
+        if (change.withdrawsReminders() || change.startsSession()) mapper.withdraw(id);
     }
 
     private static LocalDateTime utc(Instant instant) {

@@ -19,6 +19,7 @@ function readTask(value: unknown, expectedId?: string): Task {
   if (
     !isRecord(value) ||
     !isId(value.id) ||
+    !(value.parentId === null || (isId(value.parentId) && value.parentId !== value.id)) ||
     (expectedId !== undefined && expectedId !== value.id) ||
     typeof value.title !== "string" ||
     !value.title.trim() ||
@@ -35,7 +36,7 @@ function readTask(value: unknown, expectedId?: string): Task {
     throw new Error("UNAVAILABLE");
   }
   const { id, title, state, priority, suggested, dueAt } = value;
-  return { id, title, state, priority, suggested, dueAt };
+  return { id, title, state, priority, suggested, dueAt, parentId: value.parentId };
 }
 function editable({ title, priority, dueAt }: TaskInput) {
   return { title, priority, dueAt };

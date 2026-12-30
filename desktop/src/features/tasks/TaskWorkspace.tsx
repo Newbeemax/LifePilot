@@ -1,5 +1,5 @@
 import { useLanguage } from "../../shared/language";
-import { useEffect, useRef, useState } from "react";
+import { type Ref, useImperativeHandle, useEffect, useRef, useState } from "react";
 import type { Task, TaskApi, TaskInput } from "../../shared/tasks";
 
 import { TaskList, filters, type Filter } from "./TaskList";
@@ -7,11 +7,19 @@ import { TaskDraft } from "./TaskDraft";
 import { TaskForm } from "./TaskForm";
 import { TaskRow, type Editor } from "./TaskRow";
 import { Icon } from "./TaskIcon";
+import { TaskGroups } from "../../shared/TaskGroups";
+import { StepGroup } from "./StepGroup";
 import "./tasks.css";
 
 export type { Task, TaskApi, TaskInput } from "../../shared/tasks";
 
 type Props = Readonly<{
+  drafts?: (saved: () => void, disabled: boolean) => React.ReactNode;
+  planSteps?: ((id: string) => void) | undefined;
+  onApps?: ((task: Task) => void) | undefined;
+  started?: Ref<(id: string) => void>;
+  onChange?: () => void;
+  onPlan?: (() => void) | undefined;
   api: TaskApi;
   zone: string;
   onSessionExpired: () => void;
@@ -49,10 +57,30 @@ function QuietScene() {
 }
 
 /** Coordinates loading, session expiry and one write at a time for this signed-in workspace. */
-export function TaskWorkspace({ api, zone, onSessionExpired }: Props) {
+export function TaskWorkspace({
+  api,
+  zone,
+  onSessionExpired,
+  started,
+  drafts,
+  onApps,
+  planSteps,
+  onChange,
+  onPlan,
+}: Props) {
   const { t, locale } = useLanguage();
   const [list, setList] = useState(() => new TaskList());
   const { items: tasks, cursor } = list;
+  useImperativeHandle(
+    started,
+    () => (id: string) => {
+      setList((previous) => {
+        const row = previous.items.find((item) => item.id === id);
+        return row ? previous.save({ ...row, state: "active" }) : previous;
+      });
+    },
+    [],
+  );
   const [filter, setFilter] = useState<Filter>("open");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [busy, setBusy] = useState(true);
@@ -118,6 +146,7 @@ export function TaskWorkspace({ api, zone, onSessionExpired }: Props) {
     return run(async () => {
       const result = await action();
       setList((prev) => prev.save(result));
+      onChange?.();
       setEditor(null);
       if (filter === "closed" && !TaskList.closed(result)) setFilter("open");
     });
@@ -134,6 +163,22 @@ export function TaskWorkspace({ api, zone, onSessionExpired }: Props) {
     setError("");
   }
   const shown = list.select(filter);
+  const visible = new Set(shown.map((task) => task.id));
+  const groups = new TaskGroups(tasks);
+  const renderRow = (task: Task) => (
+    <TaskRow
+      key={task.id}
+      task={task}
+      onApps={onApps}
+      api={api}
+      editor={editor}
+      busy={busy}
+      change={change}
+      setEditor={setEditor}
+      onPlan={onPlan}
+      closeEditor={closeEditor}
+    />
+  );
   const today = new Intl.DateTimeFormat(locale, {
     month: "long",
     day: "numeric",
@@ -146,6 +191,14 @@ export function TaskWorkspace({ api, zone, onSessionExpired }: Props) {
       <div className="lp-heading">
         <h1>{t("我的任务")}</h1>
         <span>{today}</span>
+        {drafts?.(
+          () => {
+            setFilter("open");
+            reload();
+            onChange?.();
+          },
+          busy || !!editor || !ready,
+        )}
       </div>
       <TaskForm busy={busy || !!editor || !ready} save={create} />
       <div className="lp-tools">
@@ -203,18 +256,21 @@ export function TaskWorkspace({ api, zone, onSessionExpired }: Props) {
         </div>
       )}
       <ul className="lp-list" aria-busy={busy}>
-        {shown.map((task) => (
-          <TaskRow
-            key={task.id}
-            task={task}
-            api={api}
-            editor={editor}
-            busy={busy}
-            change={change}
-            setEditor={setEditor}
-            closeEditor={closeEditor}
-          />
-        ))}
+        {groups.roots.map((root) => {
+          const steps = groups.steps(root.id);
+          if (!steps.length) return visible.has(root.id) ? renderRow(root) : null;
+          return (
+            <StepGroup
+              key={root.id + filter}
+              root={root}
+              steps={steps}
+              visible={visible}
+              locked={busy || !!editor}
+              planSteps={planSteps}
+              renderRow={renderRow}
+            />
+          );
+        })}
       </ul>
       {cursor && (
         <button

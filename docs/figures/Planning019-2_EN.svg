@@ -1,0 +1,26 @@
+<svg width="1500" height="326" viewBox="0 0 1500 326" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="white"/>
+<rect x="10" y="13" width="400" height="82" fill="#EFF4F7" rx="9"/>
+<text x="210" y="64.54" font-family="Microsoft YaHei, Arial, sans-serif" font-size="31" fill="#1B394D" text-anchor="middle">Tomorrow</text>
+<path d="M420,54 H537" stroke="#096D65" stroke-width="3" stroke-dasharray="none"/><path d="M537,54 L520,45 V63 Z" fill="#096D65"/>
+<rect x="550" y="13" width="400" height="82" fill="#E6F4F0" rx="9"/>
+<text x="750" y="64.54" font-family="Microsoft YaHei, Arial, sans-serif" font-size="31" fill="#1B394D" text-anchor="middle">Relative day</text>
+<path d="M960,54 H1077" stroke="#096D65" stroke-width="3" stroke-dasharray="none"/><path d="M1077,54 L1060,45 V63 Z" fill="#096D65"/>
+<rect x="1090" y="13" width="400" height="82" fill="#1B394D" rx="9"/>
+<text x="1290" y="64.54" font-family="Microsoft YaHei, Arial, sans-serif" font-size="31" fill="white" text-anchor="middle">Reference date + 1</text>
+<rect x="10" y="120" width="400" height="82" fill="#EFF4F7" rx="9"/>
+<text x="210" y="171.54" font-family="Microsoft YaHei, Arial, sans-serif" font-size="31" fill="#1B394D" text-anchor="middle">By 5 pm</text>
+<path d="M420,161 H537" stroke="#096D65" stroke-width="3" stroke-dasharray="none"/><path d="M537,161 L520,152 V170 Z" fill="#096D65"/>
+<rect x="550" y="120" width="400" height="82" fill="#E6F4F0" rx="9"/>
+<text x="750" y="171.54" font-family="Microsoft YaHei, Arial, sans-serif" font-size="31" fill="#1B394D" text-anchor="middle">Deadline</text>
+<path d="M960,161 H1077" stroke="#096D65" stroke-width="3" stroke-dasharray="none"/><path d="M1077,161 L1060,152 V170 Z" fill="#096D65"/>
+<rect x="1090" y="120" width="400" height="82" fill="#1B394D" rx="9"/>
+<text x="1290" y="171.54" font-family="Microsoft YaHei, Arial, sans-serif" font-size="31" fill="white" text-anchor="middle">Finish by 17:00</text>
+<rect x="10" y="227" width="400" height="82" fill="#EFF4F7" rx="9"/>
+<text x="210" y="278.54" font-family="Microsoft YaHei, Arial, sans-serif" font-size="31" fill="#1B394D" text-anchor="middle">Two hours</text>
+<path d="M420,268 H537" stroke="#096D65" stroke-width="3" stroke-dasharray="none"/><path d="M537,268 L520,259 V277 Z" fill="#096D65"/>
+<rect x="550" y="227" width="400" height="82" fill="#E6F4F0" rx="9"/>
+<text x="750" y="278.54" font-family="Microsoft YaHei, Arial, sans-serif" font-size="31" fill="#1B394D" text-anchor="middle">Duration</text>
+<path d="M960,268 H1077" stroke="#096D65" stroke-width="3" stroke-dasharray="none"/><path d="M1077,268 L1060,259 V277 Z" fill="#096D65"/>
+<rect x="1090" y="227" width="400" height="82" fill="#1B394D" rx="9"/>
+<text x="1290" y="278.54" font-family="Microsoft YaHei, Arial, sans-serif" font-size="31" fill="white" text-anchor="middle">120 minutes</text>
+</svg>

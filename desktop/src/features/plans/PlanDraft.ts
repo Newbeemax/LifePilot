@@ -89,6 +89,23 @@ export class PlanDraft {
   private with(rows: readonly Slot[]) {
     return new PlanDraft(this.saved, rows, this.moved);
   }
+  /** A batch only appends unscheduled open steps. Never bring back a deferred row. */
+  availableSteps(steps: readonly Task[]) {
+    const occupied = new Set([...this.slots, ...this.moved].map((item) => item.taskId));
+    return steps.filter(
+      (task) => task.parentId && !closed(task) && !occupied.has(task.id),
+    );
+  }
+  addSteps(steps: readonly Task[]) {
+    const ids = new Set(this.availableSteps(steps).map((task) => task.id));
+    if (this.slots.length + ids.size > 100) throw new Error("CAPACITY");
+    return this.with([
+      ...this.slots,
+      ...Array.from(ids, (taskId) =>
+        slot({ taskId, start: null, end: null, estimated: false }),
+      ),
+    ]);
+  }
   add(taskId: string) {
     return this.with([
       ...this.slots,

@@ -32,6 +32,22 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/reminders": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["reminder"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/sessions": {
     parameters: {
       query?: never;
@@ -159,6 +175,22 @@ export interface components {
         field: string;
       }[];
     };
+    ReminderCard: {
+      day?: string;
+      id?: string;
+      suggested?: boolean;
+      taskId?: string;
+      title?: string;
+    };
+    ReminderRequest: {
+      action: string;
+      id?: string;
+    };
+    ReminderResult: {
+      card?: components["schemas"]["ReminderCard"];
+      muted?: boolean;
+      suggestions?: boolean;
+    };
     TaskPageResponse: {
       hasMore: boolean;
       items: components["schemas"]["TaskResponse"][];
@@ -167,6 +199,7 @@ export interface components {
     TaskResponse: {
       dueAt: string | null;
       id: string;
+      parentId: string | null;
       /** Format: int32 */
       priority: number | null;
       state: string;
@@ -225,6 +258,30 @@ export interface operations {
         };
         content: {
           "*/*": components["schemas"]["PlanBatch"];
+        };
+      };
+    };
+  };
+  reminder: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ReminderRequest"];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "*/*": components["schemas"]["ReminderResult"];
         };
       };
     };

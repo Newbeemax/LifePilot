@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { TaskGroups } from "../../shared/TaskGroups";
+import { StepPicker } from "./StepPicker";
+import { useEffect, useRef, useState, useImperativeHandle, type Ref } from "react";
 import type { PlanApi, Day } from "../../shared/plans";
 import type { Task, TaskApi } from "../../shared/tasks";
 import { useLanguage } from "../../shared/language";
@@ -8,6 +10,10 @@ import { PlanRow } from "./PlanRow";
 import "./plans.css";
 
 type Props = {
+  initialGoal?: string | undefined;
+  chooseGoal?: Ref<(id: string) => void>;
+  initialDay?: string | undefined;
+  onSaved?: () => void;
   active: boolean;
   api: PlanApi;
   tasks: TaskApi;
@@ -34,6 +40,10 @@ function expiry(e: unknown) {
 }
 /** Only the confirm action writes to MySQL. The second day is read before previewing a move. */
 export function PlanWorkspace({
+  initialDay,
+  initialGoal,
+  chooseGoal,
+  onSaved,
   active,
   api,
   tasks,
@@ -43,10 +53,11 @@ export function PlanWorkspace({
 }: Props) {
   const { text: l, locale, t } = useLanguage();
   const today = dayInZone(zone);
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useState(initialDay ?? today);
   const [reload, setReload] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [selected, setSelected] = useState("");
+  const [selected, setSelected] = useState(initialGoal ?? "");
+  useImperativeHandle(chooseGoal, () => setSelected, []);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState("");
   const [saved, setSaved] = useState(false);
@@ -87,11 +98,24 @@ export function PlanWorkspace({
   }, [onDraft, dirty, busy]);
   const issue = draft?.issue;
   const list = snapshot?.catalog;
-  const eligible = [...(list?.values() ?? [])].filter((task) => !closed(task));
-  const available = eligible.some((task) => task.id === selected)
-    ? selected
-    : (eligible[0]?.id ?? "");
-  const label = (id: string) => list?.get(id)?.title ?? l("任务 #", "Task #") + id;
+  const groups = new TaskGroups([...(list?.values() ?? [])]);
+  const eligible = groups.roots
+    .flatMap((root) => [root, ...groups.steps(root.id)])
+    .filter((task) => !closed(task));
+  const available =
+    eligible.find((task) => task.id === selected)?.id ??
+    eligible.find((task) => task.parentId === selected)?.id ??
+    eligible[0]?.id ??
+    "";
+  const parent = list?.get(available)?.parentId ?? available;
+  const steps = groups.steps(parent);
+  const label = (id: string) => {
+    const item = list?.get(id);
+    const root = item?.parentId ? list?.get(item.parentId) : undefined;
+    return item
+      ? (root ? root.title + " › " : "") + item.title
+      : l("任务 #", "Task #") + id;
+  };
   const alerts: Record<string, string> = {
     time: l(
       "请同时填写起止时间，结束时间应晚于开始时间。",
@@ -134,7 +158,7 @@ export function PlanWorkspace({
     setDay(value);
     setReload((n) => n + 1);
     setGap(null);
-    setSelected("");
+    // Preserve the selected goal when choosing the day for its steps.
   }
   function update(next: PlanDraft, nextDay = snapshot?.next ?? null) {
     if (snapshot) setSnapshot({ ...snapshot, draft: next, next: nextDay });
@@ -206,6 +230,7 @@ export function PlanWorkspace({
       if (!current) throw new Error("UNAVAILABLE");
       update(new PlanDraft(current), null);
       setSaved(true);
+      onSaved?.();
     });
   }
   const dateLabel = new Intl.DateTimeFormat(locale, {
@@ -264,7 +289,7 @@ export function PlanWorkspace({
               )}
               {eligible.map((task) => (
                 <option key={task.id} value={task.id}>
-                  {task.title}
+                  {label(task.id)}
                 </option>
               ))}
             </select>
@@ -273,13 +298,24 @@ export function PlanWorkspace({
               disabled={!available || draft.slots.length >= 100}
               onClick={() => update(draft.add(available))}
             >
-              {l("加入计划", "Add to plan")}
+              {steps.length && available === parent
+                ? l("仅加主任务", "Add goal only")
+                : l("加入计划", "Add to plan")}
             </button>
           </div>
+          {steps.length > 0 && (
+            <StepPicker
+              key={day + ":" + parent}
+              title={label(parent)}
+              steps={steps}
+              draft={draft}
+              update={update}
+            />
+          )}
           <div className="plan-info">
             <span>
               {dateLabel} · {draft.slots.length}
-              {l(" 项", " tasks")} · {zone}
+              {l(" 项", draft.slots.length === 1 ? " task" : " tasks")} · {zone}
             </span>
             <button aria-expanded={windowOpen} onClick={() => setWindowOpen(!windowOpen)}>
               {l("智能排程", "Auto-schedule")} {windowOpen ? "−" : "+"}

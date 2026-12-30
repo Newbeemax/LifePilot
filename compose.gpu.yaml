@@ -1,0 +1,4 @@
+# Optional local NVIDIA acceleration for the isolated Ollama profile.
+services:
+  ollama:
+    gpus: all

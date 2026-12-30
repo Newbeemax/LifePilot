@@ -2,7 +2,7 @@
 
 ## 01   Technical baseline and scope
 
-Lightweight B3 baseline. Formatting, architecture checks, MyBatis, Flyway, local authentication and OpenAPI are configured. Workspace operations are internal. User authentication and desktop integration remain pending.
+The 0.1.8 desktop profile checks local login and workspace ownership. DraftPreview calls local inference outside database transactions. Results are session-bound and expire after 60 seconds. Task pages use descending IDs. A split group crossing the page boundary moves to the next page as a unit.
 
 |Area|Decision|Constraint and rationale|
 |---|---|---|
@@ -143,4 +143,4 @@ Opening a workspace does not consume a prompt. Call claimDailyPrompt immediately
 
 ### Verification and scope
 
-WorkspaceIT runs against disposable MySQL 8.4 and covers binding, denial, rollback, reconnection and concurrency. Sign-in, offline credential verification, database switching, desktop display and business HTTP routes remain pending.
+WorkspaceIT uses disposable MySQL 8.4. TaskUseCase.confirm creates up to eight pending tasks in one transaction. Split mode links steps via parent_id. A replay checks fields and parentage. Conflicts roll back the entire batch.

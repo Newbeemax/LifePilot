@@ -214,3 +214,43 @@
     max-width: 130px;
   }
 }
+
+.step-picker {
+  background: #f0f8f5;
+  border: 1px solid #c1ded6;
+  margin-top: 12px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.step-picker h2 {
+  font-size: 15px;
+  font-weight: 650;
+}
+.step-picker p {
+  font-size: 13px;
+  color: #486b64;
+  line-height: 1.6;
+  margin: 5px 0 9px;
+}
+.step-picker label {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.step-picker input[type="checkbox"] {
+  accent-color: #097968;
+  min-height: 0;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  align-self: center;
+}
+.step-picker button {
+  margin-top: 10px;
+}
+.step-picker p[role="alert"] {
+  color: #a0472a;
+}

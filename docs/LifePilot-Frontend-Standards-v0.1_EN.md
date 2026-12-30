@@ -1,5 +1,21 @@
 # LifePilot  /  Frontend engineering standards  v0.1
 
+## 0.1.8   Implementation status
+
+### Task row and activity panel
+
+TaskApps manages links per task. Linking a tool leaves recording off. The Local activity panel requests separate consent for app names, intervals and optional idle detection. StepGroup preserves confirmation order. StepPicker appends eligible steps to the draft. Confirming the plan persists them.
+
+### Check-in conditions
+
+With recording and idle detection enabled, use a linked tool during a single running task, then switch directly to the chosen check-in app for five minutes. Idle time, unknown apps and Do not disturb interrupt detection.
+
+### User confirmation and drafts
+
+TaskDrafts extracts tasks or breaks down a goal. Users edit titles, add or remove rows and set deadlines. Cancel stops polling. Confirmation saves the rows. Retries reuse each request key. FocusPrompt allows one prompt per session, at least 30 minutes apart.
+
+The following sections and diagrams preserve the v0.1 design baseline. This page and the current contracts define runtime behaviour.
+
 ## 01   Modules and dependency direction
 
 The lightweight B3 desktop UI lives in desktop/src. Node.js 24 and npm build the React 19, TypeScript 5.9, Vite 7 and Tailwind CSS 4 application. The current static launch screen starts without Docker or a backend service.
@@ -42,7 +58,7 @@ Prettier uses LF and a target width of 90 columns. ESLint checks unused declarat
 
 ## 03   Host communication and privacy
 
-The WebView displays static content. Tauri explicitly scopes main-shell to the local main window with no permissions or business commands. The integration rules below apply when host and service features become available.
+The WebView uses restricted IPC through platform. Model output is limited to candidate titles. Creating a task and confirming its outcome are independent actions.
 
 |Boundary|Permitted behaviour|Limits and checks|
 |---|---|---|

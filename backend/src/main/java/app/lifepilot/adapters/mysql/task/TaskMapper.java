@@ -22,6 +22,10 @@ interface TaskMapper {
             @Param("suggested") int suggested,
             @Param("at") LocalDateTime at);
 
+    int attach(@Param("id") long id, @Param("parent") long parent);
+
+    Long parent(@Param("id") long id);
+
     int edit(
             @Param("id") long id,
             @Param("title") String title,

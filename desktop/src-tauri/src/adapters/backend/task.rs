@@ -4,6 +4,11 @@ use reqwest::{header, Client, RequestBuilder};
 use serde_json::{json, Value};
 
 pub(crate) enum WorkspaceRequest {
+    Draft(Value),
+    Focus(Value),
+    Activity(Value),
+    Reminder(Value),
+    Transfer(String, String),
     Plan(super::plan::PlanRequest),
     List(Option<i64>),
     Create(Value),
@@ -31,7 +36,7 @@ fn priority(value: &Value) -> bool {
 }
 
 // Check the wire shape here. The service validates calendar dates and transition rules.
-fn utc(value: &Value) -> bool {
+pub(super) fn utc(value: &Value) -> bool {
     let Some(s) = value.as_str() else {
         return false;
     };
@@ -61,7 +66,10 @@ fn fields(value: &Value) -> bool {
 }
 
 fn task(value: &Value) -> bool {
-    value.as_object().is_some_and(|o| o.len() == 6)
+    value.as_object().is_some_and(|o| o.len() == 7)
+        && value.get("parentId").is_some_and(|parent| {
+            parent.is_null() || (id(parent).is_some() && parent != &value["id"])
+        })
         && id(&value["id"]).is_some()
         && state(&value["state"])
         && priority(&value["suggested"])
@@ -73,6 +81,25 @@ impl WorkspaceRequest {
         let object = args.as_object()?;
         let count = object.len();
         match command {
+            "draft" => super::draft::parse(args).map(Self::Draft),
+            "focus" => super::focus::parse(args).map(Self::Focus),
+            "activity" => super::activity::parse(args).map(Self::Activity),
+            "reminder" => {
+                match args["action"].as_str()? {
+                    "poll" | "mute" | "unmute" | "disable" | "enable" if count == 1 => {}
+                    "later" | "smaller" | "reject" | "edit" | "dismiss" if count == 2 => {
+                        id(&args["id"])?;
+                    }
+                    _ => return None,
+                }
+                Some(Self::Reminder(args.clone()))
+            }
+            "transfer" if count == 2 => {
+                let mode = args["mode"].as_str()?;
+                let locale = args["locale"].as_str()?;
+                (matches!(mode, "export" | "restore") && matches!(locale, "en-AU" | "zh-CN"))
+                    .then(|| Self::Transfer(mode.to_owned(), locale.to_owned()))
+            }
             "load_plan" | "confirm_plan" => {
                 super::plan::PlanRequest::parse(command, args).map(Self::Plan)
             }
@@ -113,6 +140,16 @@ impl WorkspaceRequest {
     pub(super) fn request(&self, client: &Client, api: LocalApi) -> RequestBuilder {
         let tasks = api.tasks();
         let (builder, body) = match self {
+            Self::Draft(body) => (client.post(api.drafts()), body),
+            Self::Focus(body) => (client.post(api.focus()), body),
+            Self::Activity(body) => (client.post(api.activity()), body),
+            Self::Reminder(body) => (client.post(api.reminders()), body),
+            // A local file picker and explicit restore confirmation take longer than ordinary requests.
+            Self::Transfer(mode, locale) => {
+                return client
+                    .post(format!("{}/{mode}/{locale}", api.transfer()))
+                    .timeout(std::time::Duration::from_secs(720));
+            }
             Self::Plan(plan) => return plan.request(client, api),
             Self::List(None) => return client.get(tasks),
             Self::List(Some(before)) => return client.get(format!("{tasks}?before={before}")),
@@ -127,6 +164,34 @@ impl WorkspaceRequest {
 
     pub(super) fn response(&self, data: Value) -> Option<Value> {
         match self {
+            Self::Draft(_) => super::draft::response(data),
+            Self::Focus(_) => super::focus::response(data),
+            Self::Activity(_) => super::activity::response(data),
+            Self::Reminder(_) => {
+                let muted = data["muted"].as_bool()?;
+                let suggestions = data["suggestions"].as_bool()?;
+                let item = &data["card"];
+                let card = if item.is_null() {
+                    Value::Null
+                } else {
+                    let title = item["title"].as_str()?;
+                    let day = item["day"].as_str()?;
+                    id(&item["taskId"])?;
+                    id(&item["id"])?;
+                    if day.len() != 10 || title.encode_utf16().count() > 255 {
+                        return None;
+                    }
+                    json!({"id":item["id"],"taskId":item["taskId"],"title":title,"day":day,"suggested":item["suggested"].as_bool()?})
+                };
+                Some(json!({"muted":muted,"suggestions":suggestions,"card":card}))
+            }
+            Self::Transfer(mode, _) => {
+                let status = data["status"].as_str()?;
+                (matches!(status, "cancelled" | "conflict" | "unavailable")
+                    || (mode == "export" && matches!(status, "saved" | "write_failed" | "exists"))
+                    || (mode == "restore" && matches!(status, "restored" | "restore_failed")))
+                .then(|| json!({"status": status}))
+            }
             Self::Plan(plan) => plan.response(data),
             Self::List(_) => {
                 let items = data["items"].as_array()?;
@@ -156,6 +221,40 @@ impl WorkspaceRequest {
 mod tests {
     use super::*;
 
+    #[test]
+    fn transfer_never_takes_paths_or_credentials() -> Result<(), Box<dyn std::error::Error>> {
+        let args = json!({"mode":"restore","locale":"zh-CN"});
+        let req = WorkspaceRequest::parse("transfer", &args).ok_or("transfer")?;
+        assert_eq!(
+            req.request(&Client::new(), LocalApi::Desktop)
+                .build()?
+                .url()
+                .as_str(),
+            "http://127.0.0.1:18081/api/v1/transfer/restore/zh-CN"
+        );
+        assert!(req.response(json!({"status":"saved"})).is_none());
+        for key in ["path", "password", "subject"] {
+            let mut extra = args.clone();
+            extra[key] = json!("unexpected");
+            assert!(WorkspaceRequest::parse("transfer", &extra).is_none());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn only_the_host_can_request_a_background_notice() {
+        for args in [
+            json!({"action":"tray_en"}),
+            json!({"action":"later"}),
+            json!({"action":"edit","id":"0"}),
+            json!({"action":"poll","id":"1"}),
+        ] {
+            assert!(WorkspaceRequest::parse("reminder", &args).is_none());
+        }
+        assert!(
+            WorkspaceRequest::parse("reminder", &json!({"action":"later","id":"42"})).is_some()
+        );
+    }
     const KEY: &str = "c305d3de-2909-4636-97fb-8e13160a0193";
     const LAST: &str = "9223372036854775807";
 
@@ -256,9 +355,22 @@ mod tests {
     }
 
     #[test]
+    fn parent_is_read_only_and_cannot_reference_self() {
+        let mut item = json!({"id":LAST,"parentId":"1","title":"demo","state":"pending","dueAt":null,"priority":null,"suggested":2});
+        assert!(task(&item));
+        for bad in [json!(LAST), json!(1), json!("0"), json!("abc")] {
+            item["parentId"] = bad;
+            assert!(!task(&item));
+        }
+        let body =
+            json!({"requestKey":KEY,"title":"demo","priority":null,"dueAt":null,"parentId":"1"});
+        assert!(WorkspaceRequest::parse("create_task", &body).is_none());
+    }
+
+    #[test]
     fn pages_reject_unexpected_task_fields_and_project_only_cursor_data() {
         let call = WorkspaceRequest::List(None);
-        let item = json!({"id":LAST,"title":"demo","state":"paused","dueAt":null,"priority":null,"suggested":2});
+        let item = json!({"id":LAST,"parentId":null,"title":"demo","state":"paused","dueAt":null,"priority":null,"suggested":2});
         let mut page = json!({"items":[item],"hasMore":false,"nextCursor":null});
         let mut extra = page.clone();
         extra["secret"] = json!("private");

@@ -26,12 +26,18 @@ it("keeps desktop permissions and the Java HTTP surface explicit", () => {
     "load_plan",
     "confirm_plan",
     "language",
+    "transfer",
+    "reminder",
+    "activity",
+    "focus",
+    "draft",
   ]);
   expect(java.info.version).toBe("v" + wire.version);
   expect(java.servers.map((server) => server.url)).toEqual([wire.java.origin]);
   expect(Object.keys(java.paths).sort()).toEqual([
     "/api/v1/plans",
     "/api/v1/plans/{day}",
+    "/api/v1/reminders",
     "/api/v1/sessions",
     "/api/v1/tasks",
     "/api/v1/tasks/{id}",
@@ -68,6 +74,7 @@ it("keeps create retries, explicit nulls and page cursors consistent with the ta
   expect([...TaskResponse.required].sort()).toEqual([
     "dueAt",
     "id",
+    "parentId",
     "priority",
     "state",
     "suggested",
@@ -78,6 +85,7 @@ it("keeps create retries, explicit nulls and page cursors consistent with the ta
     "items",
     "nextCursor",
   ]);
+  expect(TaskResponse.properties.parentId.type).toEqual(["string", "null"]);
   expect(TaskResponse.properties.id.type).toBe("string");
   expect(TaskResponse.properties.priority.type).toContain("null");
   expect(TaskResponse.properties.dueAt.type).toContain("null");

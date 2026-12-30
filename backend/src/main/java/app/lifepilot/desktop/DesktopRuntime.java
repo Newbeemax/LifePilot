@@ -1,5 +1,6 @@
 package app.lifepilot.desktop;
 
+import app.lifepilot.desktop.transfer.TransferDialog;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -68,6 +69,8 @@ public final class DesktopRuntime {
                     System.out.println("LIFEPILOT_DESKTOP_READY");
                     java.util.concurrent.CompletableFuture.anyOf(stop, database.onExit())
                             .join();
+                    TrayNotice.shutdown();
+                    TransferDialog.shutdown();
                     if (!stop.isDone()) throw new IOException("Database stopped unexpectedly");
                 }
             }

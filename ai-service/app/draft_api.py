@@ -1,0 +1,59 @@
+"""Optional desktop-only companion. The default AI service stays health-only."""
+
+import asyncio
+import re
+import secrets
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Request
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.responses import Response
+
+from app.drafts import DraftGenerator, DraftInput, DraftOutput
+from app.http_errors import install_error_handlers
+from app.inference import ModelAdapter, invoke
+from app.qwen import LocalQwen
+
+
+def create_app(token: str, model: ModelAdapter[DraftInput]) -> FastAPI:
+    api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    install_error_handlers(api)
+    lock = asyncio.Lock()
+
+    @api.middleware("http")
+    async def guard(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        if request.url.path != "/health":
+            auth = request.headers.get("authorization", "").encode()
+            if not re.fullmatch("[a-fA-F0-9]{64}", token) or not secrets.compare_digest(
+                auth, ("Bearer " + token).encode()
+            ):
+                return Response(status_code=401)
+            length = request.headers.get("content-length", "")
+            if not length.isdigit() or len(length) > 5 or int(length) > 8192:
+                return Response(status_code=413)
+        return await call_next(request)
+
+    @api.get("/health")
+    async def health() -> dict[str, bool]:
+        return {"ready": bool(token)}
+
+    @api.post("/internal/v1/drafts")
+    async def generate(body: DraftInput) -> DraftOutput:
+        if lock.locked():
+            raise HTTPException(429)
+        async with lock:
+            result = await invoke(model, body, DraftOutput, timeout_seconds=28)
+        if not isinstance(result, DraftOutput) or (
+            body.mode == "split" and len(result.titles) < 2
+        ):
+            raise HTTPException(503)
+        return result
+
+    return api
+
+
+def production() -> FastAPI:
+    token = Path("/run/secrets/draft_token").read_text(encoding="ascii").strip()
+    if not re.fullmatch("[a-fA-F0-9]{64}", token):
+        raise RuntimeError("Missing task AI configuration")
+    return create_app(token, DraftGenerator(LocalQwen()))
