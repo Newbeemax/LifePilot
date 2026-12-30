@@ -17,6 +17,7 @@ type Props = Readonly<{
   drafts?: (saved: () => void, disabled: boolean) => React.ReactNode;
   planSteps?: ((id: string) => void) | undefined;
   onApps?: ((task: Task) => void) | undefined;
+  catalogVersion?: number;
   started?: Ref<(id: string) => void>;
   onChange?: () => void;
   onPlan?: (() => void) | undefined;
@@ -61,6 +62,7 @@ export function TaskWorkspace({
   api,
   zone,
   onSessionExpired,
+  catalogVersion,
   started,
   drafts,
   onApps,
@@ -111,7 +113,7 @@ export function TaskWorkspace({
     return () => {
       current = false;
     };
-  }, [api, onSessionExpired, refresh]);
+  }, [api, onSessionExpired, refresh, catalogVersion]);
   function reload() {
     setBusy(true);
     setError("");

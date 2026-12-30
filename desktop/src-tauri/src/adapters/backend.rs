@@ -3,6 +3,7 @@ mod activity;
 mod draft;
 mod focus;
 mod plan;
+mod preview;
 mod session;
 use session::SessionCookie;
 mod task;
@@ -187,7 +188,7 @@ impl Session {
         status(response.status())?;
         let limit = if matches!(
             &call,
-            WorkspaceRequest::Focus(_) | WorkspaceRequest::Draft(_)
+            WorkspaceRequest::Focus(_) | WorkspaceRequest::Draft(_) | WorkspaceRequest::Preview(_)
         ) || matches!(
             call,
             WorkspaceRequest::List(_) | WorkspaceRequest::Plan(_) | WorkspaceRequest::Activity(_)

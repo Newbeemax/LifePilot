@@ -5,6 +5,7 @@ import { useLanguage } from "../shared/language";
 import { TaskWorkspace } from "../features/tasks/TaskWorkspace";
 import { PlanWorkspace } from "../features/plans/PlanWorkspace";
 import { tasks } from "../platform/tasks";
+import { AiPlan } from "./AiPlan";
 import { TaskDrafts } from "./TaskDrafts";
 import { Reminders } from "./Reminders";
 import { TaskApps, FocusPrompt } from "./TaskApps";
@@ -28,6 +29,7 @@ export function Workspace({
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
   const [planning, setPlanning] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [catalogVersion, setCatalogVersion] = useState(0);
   const [revision, setRevision] = useState(0);
   const started = useRef<((id: string) => void) | null>(null);
   const [goal, setGoal] = useState<string>();
@@ -98,6 +100,7 @@ export function Workspace({
             <TaskDrafts disabled={disabled} saved={saved} expired={onSessionExpired} />
           )}
           planSteps={planSteps}
+          catalogVersion={catalogVersion}
           started={started}
           onApps={setAppTask}
           onChange={refresh}
@@ -113,6 +116,19 @@ export function Workspace({
             key={target?.key}
             initialGoal={goal}
             chooseGoal={chooseGoal}
+            smartPlan={(day, revision, disabled, done) => (
+              <AiPlan
+                day={day}
+                zone={zone}
+                revision={revision}
+                disabled={disabled}
+                expired={onSessionExpired}
+                done={(ok) => {
+                  if (ok) setCatalogVersion((n) => n + 1);
+                  done(ok);
+                }}
+              />
+            )}
             initialDay={target?.day}
             onSaved={refresh}
             active={planning}

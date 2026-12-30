@@ -29,6 +29,10 @@ public class ScheduleUseCase {
         this.clock = clock;
     }
 
+    SchedulePreview arrange(ScheduleRequest request) {
+        return engine.preview(request);
+    }
+
     /** The caller supplies only the selected tasks in confirmed order. No implicit parent or sibling insertion. */
     public record Selection(long taskId, DurationEstimate duration, boolean optional, boolean deferred) {}
 
@@ -63,7 +67,7 @@ public class ScheduleUseCase {
         }
         for (var item : interpreted.items()) candidates.add(Candidate.interpreted(item));
         // Keep the original relative anchors, but do not offer minutes elapsed during inference.
-        return engine.preview(new ScheduleRequest(
+        return arrange(new ScheduleRequest(
                 new PlanningContext(now, workspace.zone()),
                 plan,
                 availability,
