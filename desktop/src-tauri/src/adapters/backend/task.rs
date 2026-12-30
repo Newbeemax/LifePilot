@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 
 pub(crate) enum WorkspaceRequest {
     Draft(Value),
+    Preview(Value),
     Focus(Value),
     Activity(Value),
     Reminder(Value),
@@ -81,6 +82,7 @@ impl WorkspaceRequest {
         let object = args.as_object()?;
         let count = object.len();
         match command {
+            "plan_preview" => super::preview::parse(args).map(Self::Preview),
             "draft" => super::draft::parse(args).map(Self::Draft),
             "focus" => super::focus::parse(args).map(Self::Focus),
             "activity" => super::activity::parse(args).map(Self::Activity),
@@ -140,6 +142,7 @@ impl WorkspaceRequest {
     pub(super) fn request(&self, client: &Client, api: LocalApi) -> RequestBuilder {
         let tasks = api.tasks();
         let (builder, body) = match self {
+            Self::Preview(body) => (client.post(api.plan_previews()), body),
             Self::Draft(body) => (client.post(api.drafts()), body),
             Self::Focus(body) => (client.post(api.focus()), body),
             Self::Activity(body) => (client.post(api.activity()), body),
@@ -164,6 +167,7 @@ impl WorkspaceRequest {
 
     pub(super) fn response(&self, data: Value) -> Option<Value> {
         match self {
+            Self::Preview(_) => super::preview::response(data),
             Self::Draft(_) => super::draft::response(data),
             Self::Focus(_) => super::focus::response(data),
             Self::Activity(_) => super::activity::response(data),

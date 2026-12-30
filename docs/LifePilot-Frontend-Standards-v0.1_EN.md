@@ -1,6 +1,6 @@
 # LifePilot  /  Frontend engineering standards  v0.1
 
-## 0.1.8   Implementation status
+## 0.1.9   Implementation status
 
 ### Task row and activity panel
 
@@ -10,9 +10,9 @@ TaskApps manages links per task. Linking a tool leaves recording off. The Local 
 
 With recording and idle detection enabled, use a linked tool during a single running task, then switch directly to the chosen check-in app for five minutes. Idle time, unknown apps and Do not disturb interrupt detection.
 
-### User confirmation and drafts
+### Task drafts and plan previews
 
-TaskDrafts extracts tasks or breaks down a goal. Users edit titles, add or remove rows and set deadlines. Cancel stops polling. Confirmation saves the rows. Retries reuse each request key. FocusPrompt allows one prompt per session, at least 30 minutes apart.
+TaskDrafts extracts tasks or splits goals. AiPlan accepts local AI results or one title per line. Changes to durations, goals or hours require a new preview. Refresh after expiry or a revision conflict. Only confirmation adds tasks and a plan revision. Manual auto-scheduling still uses Scheduler.ts.
 
 The following sections and diagrams preserve the v0.1 design baseline. This page and the current contracts define runtime behaviour.
 

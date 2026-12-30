@@ -1,0 +1,173 @@
+.lp-work .ai-launch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  border: 1px solid #b5dbcd;
+  border-radius: 12px;
+  color: #116356;
+  background: #ecf8f2;
+  font-weight: 600;
+  padding: 8px 14px;
+}
+.ai-dialog small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--subtle);
+  overflow-wrap: anywhere;
+}
+.ai-dialog label,
+.ai-dialog summary {
+  font-size: 14px;
+  font-weight: 550;
+}
+.ai-dialog summary {
+  cursor: pointer;
+}
+.ai-dialog textarea,
+.ai-dialog label > input {
+  margin-top: 6px;
+}
+.ai-dialog .ai-hours {
+  margin: 15px 0;
+  padding: 14px 16px;
+  background: #edf7f2;
+  border-radius: 12px;
+}
+.ai-dialog .ai-hours > label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ai-dialog .ai-hours input[type="checkbox"] {
+  accent-color: #096856;
+  margin: 0;
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+}
+.ai-hours small,
+.ai-item small {
+  margin-top: 6px;
+}
+.ai-dialog .ai-controls,
+.ai-meta,
+.ai-fields {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ai-dialog .ai-controls {
+  margin: 10px 0;
+  align-items: end;
+}
+.ai-dialog .ai-controls label {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+.ai-dialog .ai-controls input[type="time"] {
+  width: 128px;
+}
+.ai-dialog .ai-controls input[type="number"] {
+  width: 96px;
+}
+.ai-summary {
+  margin: 16px 0 8px;
+  color: #176557;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ai-item {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.ai-item[data-warning="true"] strong {
+  color: #99551c;
+}
+.ai-meta {
+  justify-content: space-between;
+  color: #166555;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ai-meta span {
+  font-size: 13px;
+  color: var(--subtle);
+}
+.ai-fields {
+  margin: 8px 0;
+}
+.ai-dialog .ai-fields input {
+  flex: 1 1 190px;
+  font-size: 15px;
+}
+.ai-dialog .ai-fields select {
+  min-height: 40px;
+}
+.ai-dialog footer {
+  gap: 6px;
+}
+@media (max-width: 540px) {
+  .ai-dialog {
+    padding: 16px;
+  }
+  .ai-dialog footer {
+    bottom: -16px;
+  }
+  .ai-dialog .ai-hours {
+    padding: 10px;
+  }
+  .ai-dialog .ai-controls {
+    gap: 6px;
+  }
+}
+
+.ai-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: #87521f;
+  margin-top: 12px;
+}
+.ai-dialog .ai-check input[type="checkbox"] {
+  width: 18px;
+  min-height: 0;
+  margin: 3px 0;
+  flex: none;
+  accent-color: #096856;
+}
+
+.ai-options {
+  margin: 10px 0 14px;
+}
+.ai-options > summary {
+  color: #145f54;
+  padding: 8px 12px;
+  border: 1px solid #c6ded8;
+  border-radius: 10px;
+  background: #f3faf7;
+}
+.ai-options > summary small {
+  margin-left: 16px;
+  margin-top: 2px;
+}
+.ai-options[open] > summary {
+  background: transparent;
+  border-color: transparent;
+  padding: 0;
+}
+.ai-options[open] .ai-hours {
+  margin-top: 8px;
+}
+.ai-dialog .ai-summary {
+  font-size: 15px;
+}
+.ai-dialog .ai-item {
+  margin-top: 10px;
+}
+.ai-dialog .ai-item[data-warning="true"] {
+  border-color: #e2bd93;
+}

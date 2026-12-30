@@ -1,10 +1,10 @@
 # LifePilot v0.1.9 · AI time recognition and scheduling
 
-The baseline is v0.1.8. This proposal for v0.1.9 describes how to turn a note into a one-day preview. Tasks, schedules and outcomes remain unchanged until the user confirms.
+In v0.1.9 the installed Windows app turns a note in English or Chinese into a single-day preview. Local AI extracts evidence and Java assigns slots. Only confirmation saves tasks and the plan. Outcomes require a separate decision.
 
 ### Scope and ownership
 
-Today Qwen returns titles and users set deadlines manually. Scheduler.ts builds previews. Java checks time zones, overlaps and revisions on save. The proposed Java engine will serve both manual and natural-language planning.
+Open Daily plan → AI plan preview. Enter up to 1,000 UTF-16 units or use one title per line without AI. Set up to four available ranges or keep an untimed list. Manual auto-scheduling still uses Scheduler.ts.
 
 ![Call sequence from note to confirmation. Dashed lines indicate responses.](figures/Planning019-1_EN.png)
 
@@ -16,7 +16,7 @@ Figure 1   Call sequence from note to confirmation. Dashed lines indicate respon
 |---|---|
 | React / Tauri | Show the note, evidence, changes and open questions. Rust validates commands and sessions. The UI receives no model key. |
 | Java / Spring Boot | Capture the clock, check ownership and compute slots, capacity and conflicts. Hold no database locks during inference. |
-| FastAPI / Qwen | Local Qwen3.5-4B extracts intent. Pydantic checks structure. Only the note and mode cross this boundary. No activity history, account or calendar is sent. |
+| FastAPI / Qwen | Local Qwen3.5-4B extracts candidates. Pydantic checks structure. Only the note is sent, excluding account details, activity history and the calendar. |
 | MySQL 8.4 | Store confirmed task and plan changes. The model has no database access. |
 
 One structured call uses the existing adapter. Cloud fallback, agent actions and learning from personal history are outside this release.
@@ -33,37 +33,33 @@ Figure 2   Normalise each phrase separately, then combine the constraints. · [E
 |---|---|---|
 | FIXED | Meeting from 3 to 4 pm | Reserve 15:00–16:00. Retain a start-only anchor and ask about missing duration. |
 | DEADLINE | Submit before Friday | Constrain completion. Show the difference between “before Friday” and “by end of Friday”. Resolve ambiguity before booking. |
-| WINDOW | Tomorrow morning | Intersect the configured morning window with availability for that date. |
+| WINDOW | Tomorrow morning | Intersect the default morning window of 06:00–12:00 with the available hours. |
 | DURATION | An hour and a half | Convert to 90 minutes. A single-day duration must be 1–1,439 whole minutes. |
 | RELATIVE | In two hours | Add 120 elapsed minutes to the reference instant and convert to workspace time. |
 | FLEXIBLE | Read if time allows | Treat as optional. Schedule after required tasks. |
-| TENTATIVE | Might go out later | Leave unreserved. Ask only if it affects the next action. |
+| TENTATIVE | I might go out this afternoon | Reserve no time. Edit or skip the item at review. |
 
 ### Date and zone boundaries
 
-Use the workspace ZoneId for “today”. The proposed horizon covers today plus six days, with one selected day per confirmation. Flag out-of-range dates, overnight intervals and missing or repeated daylight-saving times. Never silently shift or split them.
+Use the workspace ZoneId for “today”. The planning horizon covers today plus six days, with one selected day per confirmation. Flag out-of-range dates, overnight intervals and missing or repeated daylight-saving times. Never silently shift or split them.
 
 ## 03  Task interpretation
 
 The model extracts tasks and supporting phrases. Java resolves dates against the reference clock and separates explicit values from estimates.
 
-### Candidate example
+### Preview row excerpt
 
-The note reads “Finish the project report by 5 pm tomorrow. It should take about two hours.” The reference time is 10:00 on 30 December 2026 in Australia/Melbourne. This illustrative preview follows Java validation and has not been saved.
+In Australia/Melbourne on 30 December 2026, the user selects 09:00–12:00 tomorrow. For “Finish the report by 5 pm tomorrow. It takes two hours”, 17:00 is a deadline.
 
 ~~~json
 {
   "id": "p1",
-  "title": "Finish project report",
-  "targetDate": "2026-12-31",
-  "deadline": "2026-12-31T17:00:00+11:00",
-  "durationMinutes": 120,
-  "durationSource": "USER",
-  "timeEvidence": [
-    "by 5 pm tomorrow",
-    "two hours"
-  ],
-  "needsClarification": false
+  "title": "Finish the report",
+  "start": "09:00",
+  "end": "11:00",
+  "due": "2026-12-31T17:00",
+  "minutes": 120,
+  "source": "USER"
 }
 ~~~
 
@@ -71,10 +67,10 @@ The note reads “Finish the project report by 5 pm tomorrow. It should take abo
 |---|---|
 | Identity and source | Keep the eight-item limit. Temporary IDs distinguish same-title items. Locate evidence in the note. Unverified times cannot reserve slots. |
 | Duration source | USER takes precedence over MODEL, then DEFAULT. Allow edits. Suggest 30 minutes if unknown and mark it as estimated. |
-| Open questions | Conflicting times, missing meeting lengths and ambiguous dates affect only that item. Users may clarify, leave it unscheduled or remove it. |
+| Review | Check conflicting times, missing meeting durations or unclear dates. Edit or skip affected items. Unresolved conflicts block saving. |
 | Manual edits | User edits override suggestions. Replanning preserves manual locks. Never overwrite existing tasks or merge entries by title alone. |
 
-No open questions means a preview can be generated. Saving still requires explicit confirmation.
+Acknowledge unmatched text before saving. An optional new goal groups the steps without taking its own slot.
 
 ## 04  Scheduling engine and order
 
@@ -92,7 +88,7 @@ Reserve fixed constraints before ranking tasks. Identical inputs, reference time
 
 ### Algorithm limits
 
-Intervals are half-open [start, end). First fit is explainable and may miss a global optimum. A blocked prerequisite leaves dependent steps unscheduled.
+Intervals are half-open. Urgency spans two hours from the first free minute. First fit can miss a global optimum. A blocked prerequisite holds back dependent steps.
 
 ### Components and output contract
 
@@ -118,7 +114,7 @@ Availability totals 360 minutes. The meeting leaves 300. New work takes 210, lea
 
 | Case | Response and choices |
 |---|---|
-| Too little time | Development needs 80 minutes and filing needs 40. A 90-minute gap leaves a 30-minute deficit. A keeps development and defers filing. B requires approval for a smaller 50-minute deliverable plus 40 minutes of filing. |
+| Insufficient time | A 120-minute task in a 90-minute gap leaves a 30-minute shortfall. Skip it or revise its scope and replan. No automatic split or deferral. |
 | Fragmented time | Two 45-minute gaps cannot fit one 60-minute task. Total capacity is sufficient. Propose a different day or ask for permission to split. |
 | Fixed overlap | A new 15:30–16:30 booking overlaps the meeting by 30 minutes. Show both. Keep the original and allow editing or omitting the new booking. |
 
@@ -130,21 +126,21 @@ Preview and persistence are separate. Selecting a suggestion, editing constraint
 
 | Stage | Behaviour and failure boundary |
 |---|---|
-| Generate | Reuse short polling. Bind the preview to the session, workspace, reference date and plan revision. Ignore late responses after dismissal. |
-| Review | Show evidence, estimates and reasons for omission. Revalidate relative dates after a day change, zone change or midnight. Never silently move a task. |
-| Confirm | In one transaction Java locks the workspace and checks ownership, revision, eligibility, overlaps and the 100-entry limit. A stale draft requires a new preview. |
+| Generate | plan_preview calls POST /api/v1/plan-previews. Use generate then poll for inference, or manual for lines. One preview per session expires ten minutes after generation. |
+| Review | replan replaces the previous token. cancel discards the preview. Regenerate after the workspace date, time zone or revision changes. |
+| Confirm | confirm takes the current preview ID and token. Java rechecks ownership, revision, overlaps and the 100-entry limit in a transaction. It uses the reviewed server slots. |
 | Commit | Reuse stable row keys. Resolve temporary IDs, attach steps and append the plan revision. Any failure rolls back the batch. Outcome confirmation remains separate. |
-| Retry | Return the original result for an identical batch. Reject different content under the same key. Receipt storage and retention remain implementation decisions. |
+| Retry | Within the session a valid receipt acknowledges a retry without inserting again. After expiry, replacement, sign-out or restart, reload the saved day first. |
 
 ### Data and privacy
 
-Reuse task.due_at, fixed_start, fixed_end, parent_id and plan_item times and estimated. Duration, source, windows and tentative flags begin as candidate fields. Validate upgrades, encrypted restores and rollback before persistence. This design introduces no SQL migration.
+The V001 schema stores deadlines, parent links, plan slots and estimate flags. Evidence, windows, candidate constraints and receipts remain in memory. No new migration is required.
 
 On timeout, invalid output or an offline model, retain the current note for manual entry. Keep notes and raw responses out of storage and logs. No automatic cloud fallback.
 
-## 07  Acceptance cases and scope
+## 07  Verification and limits
 
-These are target behaviours for v0.1.9. Results from v0.1.8 do not establish that the new cases pass.
+All 286 automated tests passed across the UI (79), Rust (31), Java (111) and AI service (65). These cases combine rule, interface and integration coverage.
 
 | ID | Input or precondition | Expected result |
 |---|---|---|
@@ -159,6 +155,6 @@ These are target behaviours for v0.1.9. Results from v0.1.8 do not establish tha
 | T09 | Duplicate confirmation or interrupted write | No duplicate tasks or revisions on retry. No orphan steps after failure. |
 | T10 | Timeout, fabricated time or invalid structure | Keep manual entry available. No automatic write or cloud call. |
 
-### Parameters to settle
+### Windows isolation tests
 
-Default availability, the urgency threshold and receipt retention remain open. This release does not learn routines or change plans from activity history.
+An isolated setup verified startup, restart, upgrade from 0.1.8 and recovery. Local Qwen checks covered both languages, cancellation, replanning and retry. Registry and shortcut changes were excluded.

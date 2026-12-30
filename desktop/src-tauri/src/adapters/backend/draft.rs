@@ -1,11 +1,11 @@
 //! Narrow preview and confirmation commands. Generated text never selects an operation.
 use serde_json::Value;
 
-fn key(v: &Value) -> bool {
+pub(super) fn key(v: &Value) -> bool {
     v.as_str()
         .is_some_and(|id| id.len() == 36 && uuid::Uuid::try_parse(id).is_ok())
 }
-fn title(v: &Value) -> bool {
+pub(super) fn title(v: &Value) -> bool {
     v.as_str().is_some_and(|s| {
         !s.trim().is_empty() && s.encode_utf16().count() <= 255 && !s.chars().any(char::is_control)
     })

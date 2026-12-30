@@ -14,6 +14,7 @@ type Command =
   | "confirm_plan"
   | "focus"
   | "draft"
+  | "plan_preview"
   | "activity"
   | "reminder"
   | "transfer"

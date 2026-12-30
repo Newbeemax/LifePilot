@@ -47,6 +47,9 @@ class TransferIT {
         db.update("INSERT INTO plan_item(plan_id,task_id,position_no,start_at) VALUES(2,1,2,NOW(3)),(2,2,1,NULL)");
         db.update("INSERT INTO task_session(task_id,start_at,end_at) VALUES(1,NOW(3),NOW(3))");
         db.update("INSERT INTO outcome(task_id,decision,note,decided_at) VALUES(1,'completed','已完成 🎯',NOW(3))");
+        // Exercise existing V001 fixed slots alongside an untimed child and a millisecond deadline.
+        db.update(
+                "UPDATE task SET fixed_start='2026-12-28 09:00:00.000',fixed_end='2026-12-28 10:00:00.000' WHERE id=2");
         var original = store.capture(owner);
         var file = dir.resolve("export.lpb");
         var key = UUID.randomUUID().toString().toCharArray();
@@ -90,6 +93,14 @@ class TransferIT {
         store.replace(data, store.before(data));
         assertThat(store.capture(owner).origin()).isEqualTo(original.origin());
         assertThat(store.capture(owner).rows()).isEqualTo(original.rows());
+        assertThat(db.queryForObject(
+                        "SELECT COUNT(*) FROM task WHERE id=2 AND fixed_start='2026-12-28 09:00:00' AND fixed_end='2026-12-28 10:00:00' AND due_at='2026-12-28 11:33:12.123'",
+                        Integer.class))
+                .isOne();
+        assertThat(db.queryForObject(
+                        "SELECT COUNT(*) FROM task WHERE id=1 AND fixed_start IS NULL AND fixed_end IS NULL AND due_at IS NULL",
+                        Integer.class))
+                .isOne();
         raw[3] = 2;
         assertThatIOException().isThrownBy(() -> PortableData.decode(raw, owner));
     }

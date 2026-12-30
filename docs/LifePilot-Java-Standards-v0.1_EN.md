@@ -2,7 +2,7 @@
 
 ## 01   Technical baseline and scope
 
-The 0.1.8 desktop profile checks local login and workspace ownership. DraftPreview calls local inference outside database transactions. Results are session-bound and expire after 60 seconds. Task pages use descending IDs. A split group crossing the page boundary moves to the next page as a unit.
+In 0.1.9, DraftPreview keeps task drafts for 60 seconds. AiPlanSession holds one plan per session for ten minutes. TimeNormalizer checks evidence and ScheduleEngine assigns slots. Inference holds no database locks. On confirmation AiPlanUseCase checks the revision and writes tasks and the plan in one transaction.
 
 |Area|Decision|Constraint and rationale|
 |---|---|---|

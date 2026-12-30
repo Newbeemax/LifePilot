@@ -33,10 +33,7 @@ public record DailyPlan(LocalDate day, long revision, List<Entry> items) {
         private static Instant resolve(LocalDate day, String time, ZoneId zone) {
             if (time == null) return null;
             if (!time.matches("[0-2][0-9]:[0-5][0-9]")) throw new IllegalArgumentException();
-            var local = day.atTime(LocalTime.parse(time));
-            var offsets = zone.getRules().getValidOffsets(local);
-            if (offsets.size() != 1) throw new IllegalArgumentException();
-            return local.toInstant(offsets.getFirst());
+            return PlanningContext.resolve(day.atTime(LocalTime.parse(time)), zone);
         }
     }
 }

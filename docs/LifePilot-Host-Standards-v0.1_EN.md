@@ -1,6 +1,6 @@
 # LifePilot  /  Desktop host standards  v0.1
 
-## 0.1.7   Implementation status
+## 0.1.9   Implementation status
 
 ### Desktop host
 
@@ -8,7 +8,7 @@ The Windows installation manages Java and MySQL. Closing the window hides it in 
 
 ### Sessions and draft requests
 
-Rust checks origin, payload and session. draft accepts only generate, poll and confirm. Short polls keep the session available during inference. The WebView never receives the model token. After consent, Java rechecks permission on each five-second sample.
+Rust checks origin, payload and session. draft handles task drafts. plan_preview forwards generate, manual, poll, replan, cancel and confirm. The WebView polls without receiving the model credential. After consent, Java rechecks permissions on each five-second sample.
 
 ### Privacy boundary
 

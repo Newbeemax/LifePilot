@@ -1,10 +1,10 @@
 # LifePilot  /  Communication contracts  v0.1
 
-## 0.1.8   Implementation status
+## 0.1.9   Implementation status
 
 ### Active channels
 
-The main window has 13 IPC commands. The draft command targets POST /api/v1/drafts in the installed app. Both device and session checks apply. Development uses port 18080 and installed builds use 18081. TaskResponse.parentId is a required decimal string or null. Ordinary create and edit requests cannot set it.
+The main window has 14 IPC commands. The draft command targets POST /api/v1/drafts in the installed app. Both device and session checks apply. Development uses port 18080 and installed builds use 18081. TaskResponse.parentId is a required decimal string or null. Ordinary create and edit requests cannot set it.
 
 ### Installed app only
 
@@ -12,7 +12,7 @@ POST /api/v1/activity manages recording, exclusions and daily totals. POST /api/
 
 ### Write boundaries
 
-generate and poll share a session and request ID. confirm submits reviewed entries separately. Java calls POST /internal/v1/drafts with a dedicated token. The model cannot save tasks or outcomes.
+plan_preview targets POST /api/v1/plan-previews. generate or manual opens a preview. poll reads it. replan replaces the token and cancel discards the draft. confirm requires the current session’s ID and token. Java calls /internal/v1/interpret for evidence. The model cannot write tasks.
 
 The following sections and diagrams preserve the v0.1 design baseline. This page and the current contracts define runtime behaviour.
 

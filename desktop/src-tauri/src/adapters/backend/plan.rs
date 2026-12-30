@@ -9,7 +9,7 @@ pub(crate) enum PlanRequest {
     Confirm(Value),
 }
 
-fn shape(value: &Value, pattern: &[u8]) -> bool {
+pub(super) fn shape(value: &Value, pattern: &[u8]) -> bool {
     value.as_str().is_some_and(|s| {
         s.len() == pattern.len()
             && s.bytes().zip(pattern).all(|(b, p)| {

@@ -10,6 +10,12 @@ import { PlanRow } from "./PlanRow";
 import "./plans.css";
 
 type Props = {
+  smartPlan?: (
+    day: string,
+    revision: number,
+    disabled: boolean,
+    refresh: (saved: boolean) => void,
+  ) => React.ReactNode;
   initialGoal?: string | undefined;
   chooseGoal?: Ref<(id: string) => void>;
   initialDay?: string | undefined;
@@ -40,6 +46,7 @@ function expiry(e: unknown) {
 }
 /** Only the confirm action writes to MySQL. The second day is read before previewing a move. */
 export function PlanWorkspace({
+  smartPlan,
   initialDay,
   initialGoal,
   chooseGoal,
@@ -273,6 +280,18 @@ export function PlanWorkspace({
           </button>
         </fieldset>
       </div>
+      {draft &&
+        list &&
+        smartPlan?.(
+          day,
+          draft.saved.revision,
+          dirty || busy || day < today || day > shiftDay(today, 6),
+          (ok) => {
+            navigate(day);
+            setSaved(ok);
+            if (ok) onSaved?.();
+          },
+        )}
       {draft && list && (
         <fieldset disabled={busy} className="plan-editor">
           <div className="plan-compose">
