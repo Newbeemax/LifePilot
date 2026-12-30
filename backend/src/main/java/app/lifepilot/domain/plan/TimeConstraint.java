@@ -27,6 +27,12 @@ public record TimeConstraint(
     }
 
     public enum Issue {
+        UNVERIFIED_EVIDENCE,
+        AMBIGUOUS_TIME,
+        AMBIGUOUS_DEADLINE,
+        INVALID_DATE,
+        INVALID_TIME,
+        INVALID_DURATION,
         TENTATIVE,
         OUTSIDE_HORIZON,
         DIFFERENT_DAY,
