@@ -76,6 +76,7 @@ const english: Record<string, string> = {
   这里暂时没有符合条件的任务: "No matching tasks",
   从一件小事开始: "Start with one small task",
   "在上方写下任务，按 Enter 添加": "Type a task above and press Enter",
+  目标建议: "Goal planner",
   加载更多: "Load more",
   每日计划: "Daily plan",
   任务: "Tasks",

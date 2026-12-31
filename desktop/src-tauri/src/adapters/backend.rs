@@ -2,6 +2,7 @@ use super::runtime::{HostRuntime, LocalApi};
 mod activity;
 mod draft;
 mod focus;
+mod goals;
 mod plan;
 mod preview;
 mod session;
@@ -188,7 +189,10 @@ impl Session {
         status(response.status())?;
         let limit = if matches!(
             &call,
-            WorkspaceRequest::Focus(_) | WorkspaceRequest::Draft(_) | WorkspaceRequest::Preview(_)
+            WorkspaceRequest::Focus(_)
+                | WorkspaceRequest::Draft(_)
+                | WorkspaceRequest::Preview(_)
+                | WorkspaceRequest::Goal(_)
         ) || matches!(
             call,
             WorkspaceRequest::List(_) | WorkspaceRequest::Plan(_) | WorkspaceRequest::Activity(_)

@@ -23,6 +23,9 @@ impl LocalApi {
         format!("{}/tasks", self.base())
     }
 
+    pub(crate) fn goal_previews(self) -> String {
+        format!("{}/goal-previews", self.base())
+    }
     pub(crate) fn plan_previews(self) -> String {
         format!("{}/plan-previews", self.base())
     }
