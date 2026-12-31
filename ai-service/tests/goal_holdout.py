@@ -34,7 +34,9 @@ HOLDOUT = (
         "B05",
         "goal",
         "想应聘产品经理，先练面试自我介绍，只说不写，今天有十分钟。",
-        "I'm applying for product manager roles. Practise a spoken interview introduction. No writing. Ten minutes today.",
+        "I'm applying for product manager roles. Practise "
+        "a spoken interview introduction. No writing. Ten "
+        "minutes today.",
         10,
         10,
     ),
@@ -61,7 +63,9 @@ HOLDOUT = (
         "B09",
         "goal",
         "我想做一个整理文件的脚本，原文件只能读取，不能改名或移动。",
-        "I want to build a file organiser script. Originals are read-only. No renaming or moving them.",
+        "I want to build a file organiser script. "
+        "Originals are read-only. No renaming or moving "
+        "them.",
     ),
     *pair(
         "B10",
@@ -83,7 +87,8 @@ HOLDOUT = (
         "B12",
         "goal",
         "想把家里储物间整理好，这周只有两次各 15 分钟的空档。",
-        "I want to organise the storage room at home. I have only two 15-minute slots this week.",
+        "I want to organise the storage room at home. I "
+        "have only two 15-minute slots this week.",
         15,
         30,
     ),
