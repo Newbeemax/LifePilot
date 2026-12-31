@@ -93,8 +93,8 @@ class Context:
             domain = "habit"
         elif has(
             r"职业|简历|工作机会|找工作|求职|应聘|转行|换工作|"
-            r"作品集|行为面试|career|job\b|roles?\b|portfolio|résumé|"
-            r"\bcv\b|behavio[u]?ral interview|my resume"
+            r"作品集|面试|career|job\b|roles?\b|portfolio|résumé|"
+            r"\bcv\b|\binterviews?\b|my resume"
         ):
             domain = "career"
         elif has(

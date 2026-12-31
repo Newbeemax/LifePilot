@@ -9,6 +9,7 @@ from pydantic import Field, StringConstraints
 
 from app.inference import ModelAdapter, ModelFailure, Payload, invoke
 from app.qwen import LocalQwen
+from app.recommendation.library import Library
 from app.recommendation.policy import Context, Intent, budget
 from app.recommendation.templates import TEMPLATES, Trial
 
@@ -43,6 +44,7 @@ class Advice:
     options: tuple[Option, ...] = ()
     reason: str = ""
     fallback: str = ""
+    source: Literal["model", "template"] | None = None
 
 
 class LocalAdvisor:
@@ -166,9 +168,10 @@ class Advisor:
     @staticmethod
     def _manual(ctx: Context, reason: str) -> Advice:
         prompt = (
-            "保留原文。可手动选一个小目标，或修改限制后再试。"
+            "保留原文。可先选一个能试做的小步骤，并说出完成后能看到的一个变化。"
             if ctx.chinese
-            else "Keep your note. Choose one small step manually or revise the constraints."
+            else "Keep your note. Pick one small step and name one "
+            "change you could observe afterwards."
         )
         if reason in ("check-time", "check-duration"):
             prompt = (
@@ -184,11 +187,21 @@ class Advisor:
             return self._manual(ctx, ctx.review)
         if ctx.intent in ("event", "task"):
             return Advice("routed", ctx.intent)
-        proposal = await invoke(
-            self.provider, Query(note=ctx.text), Proposal, timeout_seconds=35
-        )
-        if isinstance(proposal, ModelFailure):
-            return self._manual(ctx, proposal.value)
+        # Both paths pass the same checks before any preview is exposed.
+        starter = Library.select(ctx)
+        if starter:
+            i = 0 if ctx.chinese else 1
+            direction = Direction(
+                name=starter.title[i], why=starter.benefit[i], focus=starter.focus[i]
+            )
+            proposal = Proposal(intent="goal", directions=[direction])
+        else:
+            reply = await invoke(
+                self.provider, Query(note=ctx.text), Proposal, timeout_seconds=35
+            )
+            if isinstance(reply, ModelFailure):
+                return self._manual(ctx, reply.value)
+            proposal = reply
         if ctx.intent and ctx.intent != proposal.intent:
             return self._manual(ctx, "intent-conflict")
         if proposal.intent in ("event", "task"):
@@ -217,4 +230,9 @@ class Advisor:
             duration = next(iter(stated), min(limit, 10))
             trial = TEMPLATES[ctx.domain].trial(ctx, d.name, d.focus, duration)
             options.append(Option(d, trial))
-        return Advice("preview", proposal.intent, tuple(options))
+        return Advice(
+            "preview",
+            proposal.intent,
+            tuple(options),
+            source="template" if starter else "model",
+        )

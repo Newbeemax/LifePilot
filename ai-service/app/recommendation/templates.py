@@ -106,13 +106,14 @@ TEMPLATES: dict[Domain, Template] = {
         "Suggest specific roles when exploring. For job "
         "preparation focus on a concrete workplace skill.",
         (
-            "围绕“{focus}”，用两句写下自己实际做过的事和结果。不编造数据。",
-            "For “{focus}”, write two lines about a real "
+            "围绕“{focus}”，用两句说明自己实际做过的事和结果。不编造数据。",
+            "For “{focus}”, use two sentences to describe a real "
             "action you took and its result. Use only facts.",
         ),
         (
             "两句分别说明个人行动与可核实的结果。",
-            "Identify your own contribution in one line and a verifiable outcome in the other.",
+            "Identify your own contribution in one sentence "
+            "and a verifiable outcome in the other.",
         ),
         ("对照目标岗位改进一个真实案例", "Refine one real example against a target role"),
     ),
@@ -133,8 +134,8 @@ TEMPLATES: dict[Domain, Template] = {
         "immediately, without setup. Focus is a short "
         "verb phrase.",
         (
-            "现在尝试“{focus}”，做一小次就可以停下。",
-            "Try this once now — {focus}. Stop after one short attempt.",
+            "到你选的时间，尝试“{focus}”，做一次就可以停下。",
+            "At your chosen time, {focus}. Stop after one short attempt.",
         ),
         (
             "结束时能说出刚做的具体动作和停下的位置。",

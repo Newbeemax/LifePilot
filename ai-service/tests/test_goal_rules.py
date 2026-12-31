@@ -67,7 +67,7 @@ def test_bypass_events_without_any_provider() -> None:
         ("Speaking only", "Write an essay"),
         ("Improve storage offline", "Upload the file"),
         ("Improve my fitness, no videos", "Watch a video"),
-        ("Build a file tool, protect originals", "Overwrite the file"),
+        ("Build a file analyser, protect originals", "Overwrite the file"),
         ("Improve backend, skip basics", "Basic syntax"),
         ("Build a prototype", "https://example.org"),
         ("Start learning", "pip install sample"),
@@ -107,7 +107,7 @@ def test_oral_action_and_evidence_are_paired() -> None:
     ("note", "domain"),
     [
         ("I want to improve French", "learning"),
-        ("I want to build a tool", "project"),
+        ("I want to build a prototype", "project"),
         ("I want a new career", "career"),
         ("I want a daily habit", "habit"),
         ("整理房间", "general"),
@@ -165,3 +165,37 @@ def test_display_duration_matches_focus() -> None:
 )
 def test_inconsistent_or_unsupported_action(note: str, name: str, focus: str) -> None:
     assert run(note, direction(name, focus)).status == "review"
+
+
+@pytest.mark.parametrize(
+    ("note", "word"),
+    [
+        ("想开发离线应用", "本地"),
+        ("I want to build a tool to sort files, originals read-only", "mock"),
+        ("想练旅行英语，只练口语", "口述"),
+        ("I want a piano habit", "play"),
+        ("想练面试自我介绍，只说不写", "职责"),
+        ("Improve my CV", "contribution"),
+    ],
+)
+def test_specific_starter_without_inference(note: str, word: str) -> None:
+    provider = AsyncMock()
+    reply = asyncio.run(Advisor(provider).suggest(note))
+    provider.infer.assert_not_called()
+    assert reply.status == "preview" and reply.source == "template"
+    assert word in reply.options[0].trial.task
+
+
+def test_open_ended_project_still_needs_choices() -> None:
+    advice = run(
+        "I want an app but I'm unsure which",
+        direction("One"),
+        direction("Two"),
+        intent="explore",
+    )
+    assert advice.source == "model" and len(advice.options) == 2
+
+
+def test_local_template_obeys_low_energy_and_budget() -> None:
+    advice = asyncio.run(Advisor(None).suggest("想养成阅读习惯，很累，只有两分钟"))
+    assert advice.options[0].trial.minutes == 2

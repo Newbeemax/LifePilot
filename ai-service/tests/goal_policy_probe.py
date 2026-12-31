@@ -13,6 +13,7 @@ from app.recommendation.policy import Context
 from tests.goal_cases import CASES
 from tests.goal_final import FINAL
 from tests.goal_holdout import HOLDOUT
+from tests.goal_transfer import TRANSFER
 
 
 class Capture:
@@ -34,8 +35,11 @@ async def main() -> None:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--holdout", action="store_true")
     group.add_argument("--final", action="store_true")
+    group.add_argument("--transfer", action="store_true")
     args = parser.parse_args()
     cases = FINAL if args.final else HOLDOUT if args.holdout else CASES
+    if args.transfer:
+        cases = TRANSFER
     for case in cases:
         probe = Capture()
         ctx = Context.parse(case.text)
