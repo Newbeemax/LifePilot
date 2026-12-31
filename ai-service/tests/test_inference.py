@@ -57,6 +57,7 @@ def test_failure_is_redacted_and_not_retried(caplog: pytest.LogCaptureFixture) -
     result = asyncio.run(invoke(stub, SAMPLE, ExampleOutput, timeout_seconds=1))
     assert result is ModelFailure.UNAVAILABLE
     assert stub.calls == 1
+    assert "operation=ExampleOutput code=MODEL_UNAVAILABLE" in caplog.text
     assert "synthetic-private-value" not in caplog.text
 
 

@@ -1,6 +1,6 @@
 //! Only the server-issued offer token crosses the confirmation boundary.
 use super::{
-    draft::{key, title},
+    draft::{key, note, title},
     plan::shape,
 };
 use serde_json::Value;
@@ -36,13 +36,8 @@ pub(super) fn parse(body: &Value) -> Option<Value> {
             if n == 6
                 && hours(&body["hours"])
                 && shape(&body["day"], b"####-##-##")
-                && body["revision"].as_u64()? <= u32::MAX as u64 =>
-        {
-            let s = body["text"].as_str()?;
-            if s.trim().is_empty() || s.encode_utf16().count() > 1000 {
-                return None;
-            }
-        }
+                && body["revision"].as_u64()? <= u32::MAX as u64
+                && note(&body["text"]) => {}
         "poll" | "cancel" if n == 2 => {}
         "confirm" if n == 3 && key(&body["token"]) => {}
         "replan"

@@ -1,7 +1,8 @@
 package app.lifepilot.api.reminder;
 
+import app.lifepilot.api.SessionAccess;
 import app.lifepilot.application.reminder.ReminderUseCase;
-import app.lifepilot.application.task.TaskUseCase;
+import app.lifepilot.diagnostics.Diagnostics;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -32,8 +33,8 @@ public class ReminderController {
     @PostMapping("/api/v1/reminders")
     public ReminderUseCase.ReminderResult reminder(
             HttpServletRequest request, @Valid @RequestBody ReminderRequest command) {
-        var session = request.getSession(false);
-        var actor = TaskUseCase.Actor.require(session == null ? null : session.getAttribute("verifiedAccount"));
+        Diagnostics.action(command.action());
+        var actor = SessionAccess.actor(request);
         return reminders.handle(actor, command.action(), command.id());
     }
 }

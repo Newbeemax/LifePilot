@@ -175,9 +175,15 @@ docker compose @opts stop ollama
 
 </details>
 
+## Local error logs
+
+Windows installations built from this source write diagnostics to `%LOCALAPPDATA%\app.lifepilot.desktop\runtime\logs\errors.jsonl`. The development host uses `.local/logs/`. Rotation keeps the current and previous file, up to 512 KiB each. These logs stay outside `.lpb` backups.
+
+Find a failure by `timeMs` (Unix milliseconds), `operation` and `code`. API errors include a `traceId` matching the backend response and, where applicable, a recognised `action`. For example, `AI_NOT_CONFIGURED` means the local AI extension has not been configured. Manual entry remains available. In development, run `docker compose logs backend` for Java service logs.
+
 ## Verification
 
-v0.1.10 passed 405 automated tests across React (81), Rust (32), Java (115) and FastAPI (177). Isolated Windows checks covered manual and local AI flows, cancellation, repeated requests, daily confirmation, restart, upgrade from 0.1.9 and interrupted updates.
+The current source passed 411 automated tests across React (84), Rust (34), Java (116) and FastAPI (177). Isolated Windows checks covered manual and local AI flows, rejected edits, retries, daily confirmation, restart and diagnostic filtering. The original v0.1.10 installer was also tested for upgrade from 0.1.9 and interrupted updates.
 
 Use Git and Python 3.11 or later for repository checks. The full suite requires the toolchains above and Docker access. Run it only in a trusted checkout.
 

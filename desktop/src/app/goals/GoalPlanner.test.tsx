@@ -9,7 +9,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
-function setup() {
+function setup(catalogFailure = false) {
   for (const method of ["showModal", "close"])
     Object.defineProperty(HTMLDialogElement.prototype, method, {
       configurable: true,
@@ -36,6 +36,7 @@ function setup() {
     expect(command).toBe("goal_preview");
     const row = data as Record<string, unknown>;
     calls.push(row);
+    if (row.action === "catalog" && catalogFailure) throw new Error("PRIVATE");
     if (row.action === "start")
       return {
         ...response,
@@ -111,4 +112,13 @@ it("can review a manual goal without AI and leave without saving", async () => {
   cleanup();
   expect(calls.some((c) => c.action === "save" || c.action === "start")).toBe(false);
   expect(calls.at(-1)?.action).toBe("cancel");
+});
+
+it("surfaces catalogue failures without disclosing the original exception", async () => {
+  setup(true);
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("Not confirmed");
+  expect(alert).not.toHaveTextContent("PRIVATE");
+  await press("Enter manually");
+  expect(await screen.findByText("Shape your actions")).toBeInTheDocument();
 });

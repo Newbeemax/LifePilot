@@ -76,6 +76,7 @@ fn toggle<R: Runtime>(app: &AppHandle<R>) {
     };
     let checked = menu.start.is_checked().unwrap_or(false);
     if !autostart::preference(Some(checked)).is_ok_and(|value| value == checked) {
+        crate::diagnostics::host("tray.autostart", "PREFERENCE_FAILED");
         let actual = autostart::preference(None).unwrap_or(false);
         let _ = menu.start.set_checked(actual);
         let _ = menu.start.set_text("Startup unavailable / 无法设置启动项");
@@ -181,6 +182,9 @@ pub(crate) async fn reminder<R: Runtime>(
     request: Value,
 ) -> Result<Value, &'static str> {
     let result = backend::tasks(WorkspaceRequest::Reminder(request)).await;
+    if let Err("UNAVAILABLE") = &result {
+        crate::diagnostics::host("tray.reminder", "UNAVAILABLE");
+    }
     if let Some(menu) = app.try_state::<Controls<R>>() {
         if let Ok(data) = &result {
             let _ = menu.quiet.set_checked(data["muted"] == true);

@@ -70,7 +70,8 @@ public class ApiExceptionHandler {
         TransientDataAccessException.class,
         CannotCreateTransactionException.class
     })
-    ProblemDetail unavailable() {
+    ProblemDetail unavailable(Exception ex) {
+        org.slf4j.MDC.put("failure", ex.getClass().getSimpleName());
         return problem(503, List.of());
     }
 
@@ -84,6 +85,7 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpected(Exception ex) {
+        org.slf4j.MDC.put("failure", ex.getClass().getSimpleName());
         return problem(ex instanceof ErrorResponse err ? err.getStatusCode().value() : 500, List.of());
     }
 }

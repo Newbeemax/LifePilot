@@ -1,5 +1,6 @@
 package app.lifepilot.application.task;
 
+import app.lifepilot.application.ModelJob;
 import app.lifepilot.ports.task.DraftModel;
 import java.util.List;
 import java.util.concurrent.*;
@@ -32,9 +33,7 @@ public class DraftPreview {
     }
 
     public Job start(String id, String text, String mode) {
-        var future = CompletableFuture.supplyAsync(() -> model.propose(text, mode))
-                .completeOnTimeout(List.of(), 35, TimeUnit.SECONDS)
-                .exceptionally(error -> List.of());
+        var future = ModelJob.start("task.draft", () -> model.propose(text, mode), List.<String>of());
         // Expire abandoned results even if the login remains active.
         CompletableFuture.delayedExecutor(60, TimeUnit.SECONDS).execute(() -> future.obtrudeValue(List.of()));
         return new Job(id, future);

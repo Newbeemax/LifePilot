@@ -1,5 +1,6 @@
 package app.lifepilot.api.login;
 
+import app.lifepilot.api.SessionAccess;
 import app.lifepilot.application.login.LoginUseCase;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -32,7 +33,7 @@ public class LoginController {
         if (previous != null) previous.invalidate();
         var result = login.login(request.username(), request.password());
         var session = http.getSession(true);
-        session.setAttribute("verifiedAccount", result.account());
+        session.setAttribute(SessionAccess.ACCOUNT, result.account());
         return new LoginResponse(result.username(), result.zone());
     }
 }

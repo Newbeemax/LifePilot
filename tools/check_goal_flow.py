@@ -109,6 +109,13 @@ class GoalFixture(DesktopFixture):
                 ],
                 hours=[dict(day=d, start="10:00", end="10:30") for d in [d1, d2]],
             )
+            # A rejected preview must rotate credentials safely and leave the token usable.
+            try:
+                self.action("review", token=a["token"])
+            except RuntimeError as error:
+                assert str(error).endswith("(422)")
+            else:
+                raise AssertionError("Accepted a review without a draft")
             review = self.action("review", token=a["token"], draft=draft)
             assert [s["day"] for s in review["slots"]] == [d1, d2] and not self.tasks()
             repeat = self.action("review", token=review["token"], draft=draft)

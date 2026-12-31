@@ -3,6 +3,8 @@
 import asyncio
 import re
 import secrets
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -26,7 +28,6 @@ def create_app(
     goals: RecommendationService | None = None,
 ) -> FastAPI:
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    install_error_handlers(api)
     lock = asyncio.Lock()
 
     @api.middleware("http")
@@ -42,15 +43,27 @@ def create_app(
                 return Response(status_code=413)
         return await call_next(request)
 
+    # Install last so rejected credentials and oversized requests also get safe diagnostics.
+    install_error_handlers(api)
+
+    @asynccontextmanager
+    async def inference_slot() -> AsyncIterator[None]:
+        # A single local model serves all operations. Reject concurrent calls without queuing.
+        if lock.locked():
+            raise HTTPException(429)
+        async with lock:
+            try:
+                yield
+            except TimeoutError:
+                raise HTTPException(503) from None
+
     @api.get("/health")
     async def health() -> dict[str, bool]:
         return {"ready": bool(token)}
 
     @api.post("/internal/v1/drafts")
     async def generate(body: DraftInput) -> DraftOutput:
-        if lock.locked():
-            raise HTTPException(429)
-        async with lock:
+        async with inference_slot():
             result = await invoke(model, body, DraftOutput, timeout_seconds=28)
         if not isinstance(result, DraftOutput) or (
             body.mode == "split" and len(result.titles) < 2
@@ -60,10 +73,7 @@ def create_app(
 
     @api.post("/internal/v1/interpret")
     async def interpret(body: InterpretationInput) -> Interpretation:
-        # Drafts and interpretation share one local inference slot.
-        if lock.locked():
-            raise HTTPException(429)
-        async with lock:
+        async with inference_slot():
             result = await invoke(interpreter, body, Proposals, timeout_seconds=28)
         if not isinstance(result, Proposals):
             raise HTTPException(503)
@@ -76,22 +86,16 @@ def create_app(
 
     @api.post("/internal/v1/goals")
     async def recommend(body: Note) -> Options:
-        if lock.locked():
-            raise HTTPException(429)
-        async with lock:
+        async with inference_slot():
             try:
                 async with asyncio.timeout(29):
                     return await service.suggest(body)
             except ValueError:
                 raise HTTPException(422) from None
-            except TimeoutError:
-                raise HTTPException(503) from None
 
     @api.post("/internal/v1/goals/route")
     async def expand(body: Selection) -> Route:
-        if lock.locked():
-            raise HTTPException(429)
-        async with lock:
+        async with inference_slot():
             try:
                 return await service.route(body)
             except ValueError:

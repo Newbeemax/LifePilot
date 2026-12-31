@@ -175,9 +175,15 @@ docker compose @opts stop ollama
 
 </details>
 
+## 本地错误日志
+
+从当前源码构建的 Windows 安装版将错误写入 `%LOCALAPPDATA%\app.lifepilot.desktop\runtime\logs\errors.jsonl`。开发版桌面宿主使用 `.local/logs/`。每个文件最多 512 KiB，保留当前文件与上一个文件。日志不随 `.lpb` 备份迁移。
+
+按 `timeMs`（Unix 毫秒）、`operation` 和 `code` 定位故障。接口错误可通过 `traceId` 与后端响应对应，多操作接口还会列出已识别的 `action`。例如 `AI_NOT_CONFIGURED` 表示尚未配置本机 AI，手动录入仍可用。开发环境中使用 `docker compose logs backend` 查看 Java 服务日志。
+
 ## 验证
 
-v0.1.10 通过 405 项自动化测试，包含 React 81 项、Rust 32 项、Java 115 项和 FastAPI 177 项。Windows 隔离验收覆盖手动与本机 AI 两条路径、取消、重复提交、逐日确认、重启、从 0.1.9 升级及中断恢复。
+当前源码通过 411 项自动化测试，包含 React 84 项、Rust 34 项、Java 116 项和 FastAPI 177 项。Windows 隔离验收覆盖手动与本机 AI 两条路径、编辑被拒后的重试、逐日确认、重启和日志过滤。原 v0.1.10 安装包另已验证从 0.1.9 升级及中断恢复。
 
 仓库检查依赖 Git 和 Python 3.11 及以上版本。完整验证依赖上述工具链及 Docker，仅在可信工作区运行。
 

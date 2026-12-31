@@ -1,5 +1,6 @@
 package app.lifepilot.application.plan;
 
+import app.lifepilot.application.ModelJob;
 import app.lifepilot.application.plan.AiPlanUseCase.*;
 import app.lifepilot.application.task.TaskUseCase.Actor;
 import app.lifepilot.domain.plan.*;
@@ -90,10 +91,10 @@ public final class AiPlanSession {
         initial = List.copyOf(cmd.hours());
         job = manual != null
                 ? CompletableFuture.completedFuture(Optional.of(manual))
-                : CompletableFuture.supplyAsync(
-                                () -> interpreter.preview(cmd.text(), base.reference(), cmd.day(), DayParts.defaults()))
-                        .completeOnTimeout(Optional.empty(), 35, TimeUnit.SECONDS)
-                        .exceptionally(ex -> Optional.empty());
+                : ModelJob.start(
+                        "plan.interpret",
+                        () -> interpreter.preview(cmd.text(), base.reference(), cmd.day(), DayParts.defaults()),
+                        Optional.empty());
         long deadline = expiry;
         CompletableFuture.delayedExecutor(10, TimeUnit.MINUTES).execute(() -> expire(deadline));
         return poll();

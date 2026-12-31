@@ -1,6 +1,7 @@
 """Two-step private recommendation contract. Neither step schedules or stores work."""
 
 import json
+import logging
 import re
 from typing import Annotated
 
@@ -123,6 +124,7 @@ class RecommendationService:
             return route
         raw = extra.task + " " + extra.check
         if not extra.task.strip() or not extra.check.strip() or budget(raw) != (None, False):
+            logging.getLogger(__name__).warning("operation=expand code=INVALID_FOLLOWUP")
             return route
         candidate = Direction(name=extra.task, why=extra.check, focus=extra.task)
         if (
@@ -131,6 +133,7 @@ class RecommendationService:
             or extra.task.strip().casefold() == c.trial.casefold()
             or re.search(r"今天|明天|点钟|\d+:\d+|tomorrow|today|deadline", raw, re.I)
         ):
+            logging.getLogger(__name__).warning("operation=expand code=REJECTED_FOLLOWUP")
             return route
         return Route(
             stages=route.stages,

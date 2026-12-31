@@ -1,8 +1,9 @@
 package app.lifepilot.api.goal;
 
+import app.lifepilot.api.SessionAccess;
 import app.lifepilot.application.goal.GoalPreviewSession;
 import app.lifepilot.application.goal.GoalRecommendationUseCase;
-import app.lifepilot.application.task.TaskUseCase;
+import app.lifepilot.diagnostics.Diagnostics;
 import jakarta.servlet.http.*;
 import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.*;
@@ -21,15 +22,10 @@ public class GoalController {
     public GoalPreviewSession.View preview(
             HttpServletRequest request, @RequestBody GoalPreviewSession.Command command) {
         var session = request.getSession(false);
-        var actor = TaskUseCase.Actor.require(session == null ? null : session.getAttribute("verifiedAccount"));
+        Diagnostics.action(command.action());
+        var actor = SessionAccess.actor(session);
         goals.check(actor);
-        return state(session, actor).handle(actor, command);
-    }
-
-    private synchronized GoalPreviewSession state(HttpSession session, TaskUseCase.Actor actor) {
-        if (session.getAttribute("goalPreview") instanceof GoalPreviewSession current) return current;
-        var state = goals.open(actor);
-        session.setAttribute("goalPreview", state);
-        return state;
+        return SessionAccess.preview(session, "goalPreview", GoalPreviewSession.class, () -> goals.open(actor))
+                .handle(actor, command);
     }
 }

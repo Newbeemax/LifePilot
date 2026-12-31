@@ -81,13 +81,16 @@ impl BackendProcess {
             let line = line.map_err(|_| "BACKEND_FAILED")?;
             match line.strip_suffix(b"\r").unwrap_or(&line) {
                 b"LIFEPILOT_CANCELLED" => return Err("CANCELLED"),
+                b"LIFEPILOT_MYSQL_START_FAILED" => return Err("DATABASE_START_FAILED"),
                 b"LIFEPILOT_DESKTOP_READY" => {
                     std::thread::spawn(move || {
-                        let _ = std::io::copy(&mut reader, &mut std::io::sink());
+                        for line in reader.split(b'\n').map_while(Result::ok) {
+                            crate::diagnostics::backend(&line);
+                        }
                     });
                     return Ok(Some(backend));
                 }
-                _ => {}
+                other => crate::diagnostics::backend(other),
             }
         }
         Err("BACKEND_FAILED")

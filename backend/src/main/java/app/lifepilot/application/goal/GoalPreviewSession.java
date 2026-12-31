@@ -1,5 +1,6 @@
 package app.lifepilot.application.goal;
 
+import app.lifepilot.application.ModelJob;
 import app.lifepilot.application.plan.PlanUseCase;
 import app.lifepilot.application.task.TaskUseCase.Actor;
 import app.lifepilot.application.workspace.WorkspaceUseCase;
@@ -8,7 +9,6 @@ import app.lifepilot.ports.goal.GoalGateway;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.function.Supplier;
 
 /** One owner, one replaceable ten-minute preview. Polling and inference hold no transaction. */
 public final class GoalPreviewSession {
@@ -128,13 +128,11 @@ public final class GoalPreviewSession {
                 }
                 return empty("expired");
             }
-            if (suggestions != null || expansion != null) return empty("pending");
             return switch (cmd.action()) {
                 case "choose" -> choose(cmd.index());
                 case "review" -> {
                     if (cmd.draft() == null) throw new PlanUseCase.InvalidPlan();
-                    var reviewed = store.review(owner, existing, cmd.draft());
-                    offer = reviewed;
+                    offer = store.review(owner, existing, cmd.draft());
                     token = UUID.randomUUID();
                     yield state("reviewed");
                 }
@@ -175,7 +173,8 @@ public final class GoalPreviewSession {
             return state("manual");
         }
         var note = text;
-        suggestions = job(() -> gateway.suggest(note).map(RecommendationValidator::checked));
+        suggestions = ModelJob.start(
+                "goal.suggest", () -> gateway.suggest(note).map(RecommendationValidator::checked), Optional.empty());
         return poll();
     }
 
@@ -187,20 +186,16 @@ public final class GoalPreviewSession {
         var choice = advice.choices().get(index);
         String note = text;
         token = null;
-        route = null;
         offer = null;
-        expansion = job(() -> gateway.expand(note, choice).map(r -> RecommendationValidator.checked(r, choice)));
+        expansion = ModelJob.start(
+                "goal.expand",
+                () -> gateway.expand(note, choice).map(r -> RecommendationValidator.checked(r, choice)),
+                Optional.empty());
         // Keep the verified first trial if the companion disappears during expansion.
         route = new Route(
                 List.of(choice.name(), choice.next()),
                 List.of(new Step(choice.trial(), choice.evidence(), choice.minutes())));
         return poll();
-    }
-
-    private static <T> CompletableFuture<Optional<T>> job(Supplier<Optional<T>> call) {
-        return CompletableFuture.supplyAsync(call)
-                .completeOnTimeout(Optional.empty(), 35, TimeUnit.SECONDS)
-                .exceptionally(e -> Optional.empty());
     }
 
     private View poll() {

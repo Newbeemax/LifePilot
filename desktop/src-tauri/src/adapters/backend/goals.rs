@@ -1,6 +1,6 @@
 //! Strict desktop-only preview operations. Saves have no editable payload.
 use super::{
-    draft::{key, title},
+    draft::{key, note, title},
     plan::shape,
     task::id,
 };
@@ -42,12 +42,7 @@ pub(super) fn parse(body: &Value) -> Option<Value> {
     let token = key(&body["token"]);
     match body["action"].as_str()? {
         "catalog" if n == 3 && optional_id(&body["cursor"]) => {}
-        "start" | "manual" if n == 4 && optional_id(&body["goalId"]) => {
-            let s = body["text"].as_str()?;
-            if s.trim().is_empty() || s.encode_utf16().count() > 1000 {
-                return None;
-            }
-        }
+        "start" | "manual" if n == 4 && optional_id(&body["goalId"]) && note(&body["text"]) => {}
         "poll" | "cancel" if n == 2 => {}
         "choose" if n == 4 && token && body["index"].as_u64()? < 2 => {}
         "review" if n == 4 && token && draft(&body["draft"]) => {}

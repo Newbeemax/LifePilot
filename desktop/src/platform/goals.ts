@@ -1,4 +1,5 @@
-import { isRecord, request } from "./ipc";
+import { isRecord } from "./ipc";
+import { PreviewSession } from "./preview";
 
 export type Step = { title: string; evidence: string; minutes: number };
 export type Hour = { day: string; start: string; end: string };
@@ -57,25 +58,11 @@ function view(data: unknown): View {
 
 /** The native bridge enforces per-operation fields. A retry keeps the same session and token. */
 export class GoalService {
-  private readonly id = crypto.randomUUID();
-  private stopped = false;
+  private readonly session = new PreviewSession("goal_preview");
   async send(action: string, fields: object = {}): Promise<View> {
-    if (this.stopped) throw new Error("CANCELLED");
-    let data = await request("goal_preview", { action, id: this.id, ...fields });
-    for (let i = 0; isRecord(data) && data.status === "pending"; i++) {
-      if (i >= 90) throw new Error("UNAVAILABLE");
-      await new Promise((resolve) => setTimeout(resolve, 450));
-      if (this.stopped) throw new Error("CANCELLED");
-      data = await request("goal_preview", { action: "poll", id: this.id });
-    }
-    if (this.stopped) throw new Error("CANCELLED");
-    return view(data);
+    return view(await this.session.send(action, fields));
   }
   cancel() {
-    if (this.stopped) return;
-    this.stopped = true;
-    void request("goal_preview", { action: "cancel", id: this.id }).catch(
-      () => undefined,
-    );
+    this.session.cancel();
   }
 }

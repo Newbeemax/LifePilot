@@ -69,9 +69,14 @@ fn validated<'a>(command: &str, body: &'a Value) -> Option<(&'a str, Action)> {
 
 pub(super) fn handle<R: Runtime>(invoke: Invoke<R>) -> bool {
     let view = invoke.message.webview_ref();
-    let command = invoke.message.command();
-    if !COMMANDS.contains(&command)
-        || view.label() != "main"
+    let Some(&command) = COMMANDS
+        .iter()
+        .find(|&&name| name == invoke.message.command())
+    else {
+        invoke.resolver.reject("HOST_COMMAND_UNAVAILABLE");
+        return true;
+    };
+    if view.label() != "main"
         || !view
             .url()
             .is_ok_and(|url| crate::policy::allows_navigation(&url, tauri::is_dev()))
@@ -80,10 +85,12 @@ pub(super) fn handle<R: Runtime>(invoke: Invoke<R>) -> bool {
         return true;
     }
     let InvokeBody::Json(body) = invoke.message.payload() else {
+        crate::diagnostics::host(command, "INVALID_INPUT");
         invoke.resolver.reject("INVALID_INPUT");
         return true;
     };
     let Some((id, action)) = validated(command, body) else {
+        crate::diagnostics::host(command, "INVALID_INPUT");
         invoke.resolver.reject("INVALID_INPUT");
         return true;
     };
@@ -111,6 +118,19 @@ pub(super) fn handle<R: Runtime>(invoke: Invoke<R>) -> bool {
         Ok(match result {
             Ok(data) => json!({"version":1,"requestId":request_id,"ok":true,"data":data}),
             Err(code) => {
+                // Business rejections are already traced by Java. Keep local transport failures.
+                if command != "reminder"
+                    && !matches!(
+                        code,
+                        "CONFLICT"
+                            | "UNAUTHENTICATED"
+                            | "FORBIDDEN"
+                            | "NOT_FOUND"
+                            | "INVALID_INPUT"
+                    )
+                {
+                    crate::diagnostics::host(command, code);
+                }
                 json!({"version":1,"requestId":request_id,"ok":false,"error":{"code":code}})
             }
         })

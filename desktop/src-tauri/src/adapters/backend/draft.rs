@@ -5,6 +5,10 @@ pub(super) fn key(v: &Value) -> bool {
     v.as_str()
         .is_some_and(|id| id.len() == 36 && uuid::Uuid::try_parse(id).is_ok())
 }
+pub(super) fn note(v: &Value) -> bool {
+    v.as_str()
+        .is_some_and(|s| !s.trim().is_empty() && s.encode_utf16().count() <= 1000)
+}
 pub(super) fn title(v: &Value) -> bool {
     v.as_str().is_some_and(|s| {
         !s.trim().is_empty() && s.encode_utf16().count() <= 255 && !s.chars().any(char::is_control)
@@ -14,12 +18,7 @@ pub(super) fn parse(body: &Value) -> Option<Value> {
     let n = body.as_object()?.len();
     let mode = matches!(body["mode"].as_str(), Some("extract" | "split"));
     match body["action"].as_str()? {
-        "generate" if n == 4 && mode && key(&body["id"]) => {
-            let s = body["text"].as_str()?;
-            if s.trim().is_empty() || s.encode_utf16().count() > 1000 {
-                return None;
-            }
-        }
+        "generate" if n == 4 && mode && key(&body["id"]) && note(&body["text"]) => {}
         "poll" if n == 2 && key(&body["id"]) => {}
         "confirm" if n == 3 && mode => {
             let items = body["items"].as_array()?;

@@ -104,16 +104,17 @@ pub(crate) async fn login(credentials: Value, runtime: HostRuntime) -> Result<Va
 
 // WebView timers may be suspended in the tray. A session owns its own polling switch.
 pub(crate) async fn sample_if_enabled(chinese: bool) {
-    if SESSION
+    let enabled = SESSION
         .read()
         .await
         .as_ref()
-        .is_some_and(|s| s.sampling.load(std::sync::atomic::Ordering::Acquire))
-    {
-        let _ = tasks(WorkspaceRequest::Activity(
-            json!({"action":if chinese{"tick_zh"}else{"tick"}}),
-        ))
-        .await;
+        .is_some_and(|s| s.sampling.load(std::sync::atomic::Ordering::Acquire));
+    if !enabled {
+        return;
+    }
+    let action = if chinese { "tick_zh" } else { "tick" };
+    if let Err("UNAVAILABLE") = tasks(WorkspaceRequest::Activity(json!({"action":action}))).await {
+        crate::diagnostics::host("activity.sample", "UNAVAILABLE");
     }
 }
 
@@ -193,9 +194,9 @@ impl Session {
                 | WorkspaceRequest::Draft(_)
                 | WorkspaceRequest::Preview(_)
                 | WorkspaceRequest::Goal(_)
-        ) || matches!(
-            call,
-            WorkspaceRequest::List(_) | WorkspaceRequest::Plan(_) | WorkspaceRequest::Activity(_)
+                | WorkspaceRequest::List(_)
+                | WorkspaceRequest::Plan(_)
+                | WorkspaceRequest::Activity(_)
         ) {
             128 * 1024
         } else {

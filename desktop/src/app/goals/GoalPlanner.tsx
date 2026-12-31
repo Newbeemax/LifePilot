@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   GoalService,
   type Goal,
@@ -63,6 +63,7 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
               ),
       );
   };
+  const onCatalogError = useEffectEvent(message);
   useEffect(() => {
     const el = modal.current;
     el?.showModal();
@@ -76,7 +77,9 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
           setCursor(v.cursor);
         }
       })
-      .catch(() => undefined);
+      .catch((e) => {
+        if (client.current === api) onCatalogError(e);
+      });
     return () => {
       client.current?.cancel();
       client.current = null;

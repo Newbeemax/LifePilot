@@ -1,7 +1,7 @@
 package app.lifepilot.api.plan;
 
+import app.lifepilot.api.SessionAccess;
 import app.lifepilot.application.plan.PlanUseCase;
-import app.lifepilot.application.task.TaskUseCase;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.servlet.http.HttpServletRequest;
@@ -55,18 +55,14 @@ public class PlanController {
 
     @GetMapping("/{day}")
     public PlanBatch getPlan(HttpServletRequest request, @PathVariable String day) {
-        return new PlanBatch(List.of(PlanDay.from(plans.load(actor(request), day))));
+        return new PlanBatch(List.of(PlanDay.from(plans.load(SessionAccess.actor(request), day))));
     }
 
     @PutMapping
     public PlanBatch confirmPlan(HttpServletRequest request, @Valid @RequestBody PlanBatch input) {
         var saved = plans.confirm(
-                actor(request), input.days().stream().map(PlanDay::input).toList());
+                SessionAccess.actor(request),
+                input.days().stream().map(PlanDay::input).toList());
         return new PlanBatch(saved.stream().map(PlanDay::from).toList());
-    }
-
-    private static TaskUseCase.Actor actor(HttpServletRequest http) {
-        var session = http.getSession(false);
-        return TaskUseCase.Actor.require(session == null ? null : session.getAttribute("verifiedAccount"));
     }
 }
