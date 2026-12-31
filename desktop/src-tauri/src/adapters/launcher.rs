@@ -57,7 +57,16 @@ impl BackendProcess {
         }
         let child = launch
             .current_dir(&bundle)
-            .args(["-Djava.awt.headless=false", "-Xmx256m", "-jar"])
+            .args([
+                "-Djava.awt.headless=false",
+                "-Xms16m",
+                "-Xmx256m",
+                "-XX:+UseSerialGC",
+                "-XX:TieredStopAtLevel=1",
+                "-XX:MinHeapFreeRatio=10",
+                "-XX:MaxHeapFreeRatio=25",
+                "-jar",
+            ])
             .arg(jar)
             // Only an existing account can start silently. First-run provisioning is interactive.
             .arg(if background {
