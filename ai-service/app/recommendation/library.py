@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 
 from app.recommendation.policy import Context
-from app.recommendation.templates import Pair
+from app.recommendation.templates import Pair, Trial
 
 
 @dataclass(frozen=True)
@@ -12,10 +12,84 @@ class Starter:
     title: Pair
     benefit: Pair
     focus: Pair
+    # Optional worked exercise for paths that have a known, checkable example.
+    exercise: tuple[Pair, Pair, Pair] | None = None
+
+    def exercise_trial(self, i: int, minutes: int) -> Trial:
+        if not self.exercise:
+            raise ValueError("No exercise for this path")
+        action, check, next_step = self.exercise
+        return Trial(action[i], check[i], minutes, (self.title[i], next_step[i]))
 
 
 class Library:
     """Match a specific constraint and activity before attempting open generation."""
+
+    @staticmethod
+    def paths(ctx: Context) -> tuple[Starter, ...]:
+        """Offer contrasting applications only for a bare programming language goal."""
+        single = Library.select(ctx)
+        if single:
+            return (single,)
+        if ctx.intent != "explore" or ctx.domain != "learning" or ctx.flags:
+            return ()
+        parts = re.split(r"[，,。.!?！？]", ctx.text, maxsplit=1)
+        topic = parts[0]
+        # A second clause may narrow the goal. Only allow a simple time budget here.
+        if len(parts) > 1 and parts[1].strip():
+            if not ctx.cap or not re.fullmatch(
+                r"(?:[\s，,。.!！？\d零一二两三四五六七八九十]"
+                r"|今晚|今天|总共|只有|分钟|先试一下|"
+                r"only|minutes?|in total|tonight|today|to try it out)+",
+                parts[1],
+                re.I,
+            ):
+                return ()
+        match = re.fullmatch(
+            r"(?:(?:我)?(?:想|想要)?学(?:习)?\s*|(?:i want to )?learn\s+)"
+            r"(java|python|rust|javascript|typescript|kotlin|c\+\+|c#)",
+            topic.strip(),
+            re.I,
+        )
+        if not match:
+            return ()
+        lang = match[1]
+        return (
+            Starter(
+                (f"{lang} 文本统计", f"{lang} text analysis"),
+                ("用短文本练习分组和计数。", "Learn grouping and counting from a tiny input."),
+                ("词频统计", "Word counts"),
+                (
+                    (
+                        "手算 red blue red 中每个词的次数，再加一个 blue。",
+                        "Count each word in red blue red, then append blue and count again.",
+                    ),
+                    (
+                        "第一次 red 为 2、blue 为 1，第二次均为 2。",
+                        "Check red 2 and blue 1, then 2 of each.",
+                    ),
+                    (f"用 {lang} 实现计数并核对结果", f"Reproduce both counts in {lang}"),
+                ),
+            ),
+            Starter(
+                (f"{lang} 借阅工具", f"{lang} lending app"),
+                ("用借还规则练习状态变化。", "Model how an action changes an item's state."),
+                ("借还状态", "Loan status"),
+                (
+                    (
+                        "模拟一本在架的书连续被借两次再归还，逐步标记能否借出。",
+                        "Start with one available book. Try two loans and "
+                        "a return. Track availability after each.",
+                    ),
+                    (
+                        "首次借出成功，第二次被拒，归还后可借。",
+                        "Check that the second loan fails and the return "
+                        "restores availability.",
+                    ),
+                    (f"用 {lang} 实现借还判断", f"Implement the loan checks in {lang}"),
+                ),
+            ),
+        )
 
     @staticmethod
     def select(ctx: Context) -> Starter | None:
@@ -114,7 +188,10 @@ class Library:
                     ),
                 )
         if ctx.domain == "career":
-            if has(r"面试|interview"):
+            if has(r"面试|interview") and has(
+                r"经历|复盘|案例|冲突|排错|行为面试|incident|conflict|behavio[u]?ral|"
+                r"i found|i diagnosed|my experience|a time when"
+            ):
                 return Starter(
                     ("真实事件复盘", "Rehearse a real incident"),
                     (

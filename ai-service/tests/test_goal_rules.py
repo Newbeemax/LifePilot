@@ -199,3 +199,22 @@ def test_open_ended_project_still_needs_choices() -> None:
 def test_local_template_obeys_low_energy_and_budget() -> None:
     advice = asyncio.run(Advisor(None).suggest("想养成阅读习惯，很累，只有两分钟"))
     assert advice.options[0].trial.minutes == 2
+
+
+@pytest.mark.parametrize(
+    "note", ["想学 Java，今天只有三分钟。", "Learn Kotlin. Only 3 minutes."]
+)
+def test_alternative_exercises_are_not_a_combined_plan(note: str) -> None:
+    reply = asyncio.run(Advisor(None).suggest(note))
+    assert reply.source == "template" and reply.intent == "explore"
+    first, second = reply.options
+    assert first.trial.minutes == second.trial.minutes == 3
+    assert "red" in first.trial.evidence and first.trial.evidence != second.trial.evidence
+    assert first.trial.stages != second.trial.stages
+
+
+@pytest.mark.parametrize(
+    "note", ["Learn Java for interviews", "想学 Java，我想开发网站", "Learn Rust. No videos."]
+)
+def test_specific_learning_goals_do_not_use_generic_exercises(note: str) -> None:
+    assert asyncio.run(Advisor(None).suggest(note)).source is None

@@ -188,13 +188,16 @@ class Advisor:
         if ctx.intent in ("event", "task"):
             return Advice("routed", ctx.intent)
         # Both paths pass the same checks before any preview is exposed.
-        starter = Library.select(ctx)
-        if starter:
+        starters = Library.paths(ctx)
+        if starters and ctx.intent:
             i = 0 if ctx.chinese else 1
-            direction = Direction(
-                name=starter.title[i], why=starter.benefit[i], focus=starter.focus[i]
+            proposal = Proposal(
+                intent=ctx.intent,
+                directions=[
+                    Direction(name=s.title[i], why=s.benefit[i], focus=s.focus[i])
+                    for s in starters
+                ],
             )
-            proposal = Proposal(intent="goal", directions=[direction])
         else:
             reply = await invoke(
                 self.provider, Query(note=ctx.text), Proposal, timeout_seconds=35
@@ -212,7 +215,7 @@ class Advisor:
         if len({d.name.casefold() for d in items}) != len(items):
             return self._manual(ctx, "duplicate")
         options = []
-        for d in items:
+        for index, d in enumerate(items):
             problem = Guard.check(ctx, d)
             if problem:
                 return self._manual(ctx, problem)
@@ -228,11 +231,14 @@ class Advisor:
             if len(stated) > 1 or any(n > limit for n in stated):
                 return self._manual(ctx, "check-duration")
             duration = next(iter(stated), min(limit, 10))
-            trial = TEMPLATES[ctx.domain].trial(ctx, d.name, d.focus, duration)
+            if starters and starters[index].exercise:
+                trial = starters[index].exercise_trial(0 if ctx.chinese else 1, duration)
+            else:
+                trial = TEMPLATES[ctx.domain].trial(ctx, d.name, d.focus, duration)
             options.append(Option(d, trial))
         return Advice(
             "preview",
             proposal.intent,
             tuple(options),
-            source="template" if starter else "model",
+            source="template" if starters else "model",
         )
