@@ -151,3 +151,16 @@ def test_tool_use_translates_into_an_operation() -> None:
 )
 def test_which_object_is_being_created(note: str, expected: str) -> None:
     assert Context.parse(note).outcome == expected
+
+
+def test_career_exploration_samples_job_duties() -> None:
+    result = run(
+        "I am unsure which career to choose",
+        direction("Front-end developer", "Master JavaScript"),
+        direction("Data analyst", "Learn spreadsheets"),
+        intent="explore",
+    )
+    ui, data = result.options
+    assert "search box" in ui.trial.task and "20%" in data.trial.evidence
+    assert ui.trial.stages[0] == ui.direction.name
+    assert result.source == "model"

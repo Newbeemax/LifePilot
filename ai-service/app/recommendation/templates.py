@@ -1,5 +1,6 @@
 """One paired micro-action and observable check per direction. No generated commands."""
 
+import re
 from dataclasses import dataclass
 
 from app.recommendation.policy import Context, Domain
@@ -28,6 +29,17 @@ class Template:
         evidence = self.evidence
         next_stage = self.next_stage
         if ctx.domain == "career" and ctx.intent == "explore":
+            for pattern, exercise in ROLE_TRIALS:
+                if re.search(pattern, name, re.I) and not ctx.flags.intersection(
+                    {"oral", "read-only"}
+                ):
+                    # Preserve the suggested role while offering a task with a checkable result.
+                    return Trial(
+                        exercise.action[index],
+                        exercise.evidence[index],
+                        minutes,
+                        (name, exercise.next_stage[index]),
+                    )
             action = (
                 "想象做一次“{focus}”，写出一个感兴趣的环节和一个疑问。",
                 "Imagine trying “{focus}”. Note one appealing part and one question.",
@@ -169,3 +181,57 @@ TEMPLATES: dict[Domain, Template] = {
         ("试行一次并对比结果", "Try one change and compare the result"),
     ),
 }
+
+
+@dataclass(frozen=True)
+class RoleTrial:
+    action: Pair
+    evidence: Pair
+    next_stage: Pair
+
+
+ROLE_TRIALS = (
+    (
+        r"前端|front[ -]?end",
+        RoleTrial(
+            (
+                "画一个搜索框的两种状态，分别表示正在搜索和没有结果。",
+                "Sketch two states of a search box, loading and no results.",
+            ),
+            (
+                "能区分等待和空结果，并标出如何重新搜索。",
+                "Distinguish waiting from no matches and show how to search again.",
+            ),
+            ("试做一个可切换状态的组件", "Prototype a component that switches states"),
+        ),
+    ),
+    (
+        r"后端|back[ -]?end",
+        RoleTrial(
+            (
+                "设计一次重复请求的处理规则。模拟同一条订单请求被发送两次。",
+                "Design a rule for a duplicate request. Simulate sending the same order twice.",
+            ),
+            (
+                "说明第二次请求返回什么，以及为何只生成一条订单。",
+                "Explain the second response and why only one order is created.",
+            ),
+            ("用测试核对重复提交", "Test duplicate submissions"),
+        ),
+    ),
+    (
+        r"数据分析|data analyst",
+        RoleTrial(
+            (
+                "两组模拟访问记录分别为 10 次访问 2 次购买、20 次访问 3 次购买。比较购买率。",
+                "Compare purchase rates for two mock groups, 2 "
+                "sales from 10 visits and 3 from 20.",
+            ),
+            (
+                "得到 20% 和 15%，能解释为什么订单更多的组购买率较低。",
+                "Check 20% and 15%. Explain why more sales can coincide with a lower rate.",
+            ),
+            ("用图表说明样本量的影响", "Show the impact of sample size in a chart"),
+        ),
+    ),
+)
