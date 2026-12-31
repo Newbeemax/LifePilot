@@ -30,11 +30,17 @@ public class ReminderController {
         }
     }
 
+    public record ReminderResult(boolean muted, boolean suggestions, ReminderUseCase.ReminderCard card) {}
+
     @PostMapping("/api/v1/reminders")
-    public ReminderUseCase.ReminderResult reminder(
-            HttpServletRequest request, @Valid @RequestBody ReminderRequest command) {
+    public ReminderResult reminder(
+            HttpServletRequest request,
+            jakarta.servlet.http.HttpServletResponse response,
+            @Valid @RequestBody ReminderRequest command) {
         Diagnostics.action(command.action());
         var actor = SessionAccess.actor(request);
-        return reminders.handle(actor, command.action(), command.id());
+        var result = reminders.handle(actor, command.action(), command.id());
+        if (result.delivery() != null) response.setHeader("X-LifePilot-Notice", result.delivery());
+        return new ReminderResult(result.muted(), result.suggestions(), result.card());
     }
 }

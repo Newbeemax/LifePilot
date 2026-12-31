@@ -9,7 +9,6 @@ import app.lifepilot.ports.workspace.WorkspaceRepository;
 import java.time.*;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
 
@@ -21,26 +20,22 @@ public class ReminderUseCase {
     private final WorkspaceRepository accounts;
     private final TaskUseCase tasks;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
 
-    public ReminderUseCase(
-            ReminderRepository repo,
-            WorkspaceRepository accounts,
-            TaskUseCase tasks,
-            Clock clock,
-            ApplicationEventPublisher events) {
+    public ReminderUseCase(ReminderRepository repo, WorkspaceRepository accounts, TaskUseCase tasks, Clock clock) {
         this.repo = repo;
         this.accounts = accounts;
         this.tasks = tasks;
         this.clock = clock;
-        this.events = events;
     }
-
-    public record Notice(boolean chinese) {}
 
     public record ReminderCard(String id, String taskId, String title, String day, boolean suggested) {}
 
-    public record ReminderResult(boolean muted, boolean suggestions, ReminderCard card) {}
+    // Only the first committed background delivery carries a channel hint. Never replay it on polls.
+    public record ReminderResult(boolean muted, boolean suggestions, ReminderCard card, String delivery) {
+        ReminderResult(boolean muted, boolean suggestions, ReminderCard card) {
+            this(muted, suggestions, card, null);
+        }
+    }
 
     private record Live(Prompt prompt, Slot slot) {}
 
@@ -82,14 +77,14 @@ public class ReminderUseCase {
         for (var item : live) {
             var prompt = item.prompt();
             if (prompt.due().isAfter(now)) continue;
+            boolean suggested = prompt.kind().startsWith("auto1:");
+            String delivery = null;
             if (prompt.shown() == null) {
                 repo.show(prompt.id(), now);
-                notifyTray(action);
+                if (action.startsWith("tray_"))
+                    delivery = prompt.kind().startsWith("later1:") ? "later" : suggested ? "suggestion" : "plan";
             }
-            return new ReminderResult(
-                    false,
-                    enabled,
-                    view(item.slot(), prompt.id(), zone, prompt.kind().startsWith("auto1:")));
+            return new ReminderResult(false, enabled, view(item.slot(), prompt.id(), zone, suggested), delivery);
         }
         for (var slot : slots) {
             if (!slot.start().plus(ReminderPolicy.WINDOW).isAfter(now)
@@ -105,14 +100,13 @@ public class ReminderUseCase {
                                     .atStartOfDay(zone)
                                     .toInstant()))) continue;
             long key = repo.add(slot.task(), (slot.estimated() ? "auto1:" : "plan1:") + slot.key(), slot.start(), now);
-            notifyTray(action);
-            return new ReminderResult(false, enabled, view(slot, key, zone, slot.estimated()));
+            return new ReminderResult(
+                    false,
+                    enabled,
+                    view(slot, key, zone, slot.estimated()),
+                    action.startsWith("tray_") ? (slot.estimated() ? "suggestion" : "plan") : null);
         }
         return new ReminderResult(false, enabled, null);
-    }
-
-    private void notifyTray(String action) {
-        if (action.startsWith("tray_")) events.publishEvent(new Notice(action.equals("tray_zh")));
     }
 
     private ReminderCard view(Slot slot, long id, ZoneId zone, boolean suggested) {
@@ -129,7 +123,9 @@ public class ReminderUseCase {
         for (var p : repo.pending()) {
             var slot = slots.stream().filter(p::matches).findFirst().orElse(null);
             var base = p.shown() == null ? p.due() : p.shown();
-            if (slot == null) repo.finish(p.id(), "withdrawn");
+            // A requested follow-up has its own due time, even for a short original slot.
+            if (slot == null || (!p.kind().startsWith("later1:") && !slot.end().isAfter(now)))
+                repo.finish(p.id(), "withdrawn");
             else if (!base.plus(ReminderPolicy.WINDOW).isAfter(now)) repo.finish(p.id(), "expired");
             else if (muted || (!enabled && p.kind().startsWith("auto1:"))) repo.finish(p.id(), "suppressed");
             else result.add(new Live(p, slot));

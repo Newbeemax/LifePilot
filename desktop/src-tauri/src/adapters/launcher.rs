@@ -9,9 +9,10 @@ use std::{
 pub(crate) struct BackendProcess(Child);
 
 impl BackendProcess {
-    pub(crate) fn start(
+    pub(crate) fn start<R: tauri::Runtime>(
         runtime: &HostRuntime,
         background: bool,
+        app: tauri::AppHandle<R>,
     ) -> Result<Option<Self>, &'static str> {
         if matches!(runtime.api, LocalApi::Compose) {
             return Ok(None);
@@ -92,9 +93,15 @@ impl BackendProcess {
                 b"LIFEPILOT_CANCELLED" => return Err("CANCELLED"),
                 b"LIFEPILOT_MYSQL_START_FAILED" => return Err("DATABASE_START_FAILED"),
                 b"LIFEPILOT_DESKTOP_READY" => {
+                    crate::companion::attach(backend.0.stdin.take().ok_or("BACKEND_FAILED")?);
                     std::thread::spawn(move || {
                         for line in reader.split(b'\n').map_while(Result::ok) {
-                            crate::diagnostics::backend(&line);
+                            let message = line.strip_suffix(b"\r").unwrap_or(&line);
+                            if let Some(reply) = message.strip_prefix(b"LIFEPILOT_COMPANION ") {
+                                crate::companion::receive(&app, reply);
+                            } else {
+                                crate::diagnostics::backend(&line);
+                            }
                         }
                     });
                     return Ok(Some(backend));
@@ -112,6 +119,7 @@ impl Drop for BackendProcess {
         if let Some(mut input) = self.0.stdin.take() {
             let _ = input.write_all(b"\n");
         }
+        crate::companion::disconnect();
         let _ = self.0.wait();
     }
 }

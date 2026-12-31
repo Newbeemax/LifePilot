@@ -1,6 +1,5 @@
 package app.lifepilot.desktop;
 
-import app.lifepilot.application.reminder.ReminderUseCase;
 import java.awt.*;
 import javax.swing.*;
 import org.springframework.context.annotation.Profile;
@@ -14,10 +13,16 @@ final class TrayNotice {
     private static JWindow active;
     private static boolean stopping;
 
-    @TransactionalEventListener
-    public void show(ReminderUseCase.Notice notice) {
+    private static boolean schedule;
+
+    static void clearSchedule() {
+        if (schedule) clear();
+    }
+
+    static void schedule(boolean chinese) {
         display(
-                notice.chinese()
+                true,
+                chinese
                         ? "LifePilot   ·   有一项计划到了预定时间，方便时可查看。"
                         : "LifePilot   ·   A planned task is ready when you are.");
     }
@@ -25,16 +30,18 @@ final class TrayNotice {
     @TransactionalEventListener
     public void checkIn(app.lifepilot.application.activity.FocusUseCase.Notice notice) {
         display(
+                false,
                 notice.chinese()
                         ? "LifePilot   ·   想回到刚才的任务吗？也可以先休息。"
                         : "LifePilot   ·   Return to your task or take a break?");
     }
 
-    private void display(String message) {
+    private static void display(boolean planned, String message) {
         if (GraphicsEnvironment.isHeadless()) return;
-        SwingUtilities.invokeLater(() -> {
+        Runnable show = () -> {
             if (stopping) return;
             clear();
+            schedule = planned;
             var window = new JWindow();
             window.setFocusableWindowState(false);
             window.setAutoRequestFocus(false);
@@ -56,7 +63,9 @@ final class TrayNotice {
             });
             timer.setRepeats(false);
             timer.start();
-        });
+        };
+        if (SwingUtilities.isEventDispatchThread()) show.run();
+        else SwingUtilities.invokeLater(show);
     }
 
     private static void clear() {

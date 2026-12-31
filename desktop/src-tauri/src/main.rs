@@ -2,6 +2,7 @@
 
 mod adapters;
 mod commands;
+mod companion;
 mod diagnostics;
 mod policy;
 mod tray;
@@ -46,7 +47,8 @@ fn run() -> Result<(), &'static str> {
         matches!(runtime.api, adapters::runtime::LocalApi::Desktop),
         &runtime.directory,
     );
-    let mut backend = adapters::launcher::BackendProcess::start(&runtime, background)?;
+    let mut backend =
+        adapters::launcher::BackendProcess::start(&runtime, background, app.handle().clone())?;
     let tray_ready = app.default_window_icon().is_some() && tray::install(app.handle()).is_ok();
     if !tray_ready {
         diagnostics::host("tray.install", "TRAY_UNAVAILABLE");
@@ -64,6 +66,13 @@ fn run() -> Result<(), &'static str> {
 
     app.run(move |handle, event| match event {
         tauri::RunEvent::Ready => tray::monitor(handle.clone()),
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Focused(true),
+            ..
+        } if label == "main" => {
+            companion::send("withdraw");
+        }
         tauri::RunEvent::WindowEvent {
             label,
             event: tauri::WindowEvent::CloseRequested { api, .. },

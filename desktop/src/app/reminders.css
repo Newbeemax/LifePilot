@@ -125,3 +125,18 @@
     padding: 0 12px;
   }
 }
+
+.notice-settings .companion-show {
+  display: block;
+  margin-top: 12px;
+  padding: 7px 11px;
+  color: var(--color-brand);
+  font-weight: 600;
+  background: #e5f5f0;
+  border: 1px solid #c9e6dd;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.notice-settings .companion-show:hover {
+  background: #d6f0e8;
+}

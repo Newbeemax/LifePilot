@@ -8,7 +8,7 @@ use tauri::{
     Runtime,
 };
 
-const COMMANDS: [&str; 15] = [
+const COMMANDS: [&str; 16] = [
     "login",
     "list_tasks",
     "create_task",
@@ -24,10 +24,12 @@ const COMMANDS: [&str; 15] = [
     "draft",
     "plan_preview",
     "goal_preview",
+    "show_companion",
 ];
 
 /// Only validated, typed operations can cross the desktop boundary.
 enum Action {
+    ShowCompanion,
     Login(Value),
     Language(Option<Language>),
     Task(WorkspaceRequest),
@@ -43,6 +45,12 @@ fn validated<'a>(command: &str, body: &'a Value) -> Option<(&'a str, Action)> {
     }
     uuid::Uuid::parse_str(id).ok()?;
     let args = &body["args"];
+    if command == "show_companion" {
+        return args
+            .as_object()?
+            .is_empty()
+            .then_some((id, Action::ShowCompanion));
+    }
     if command == "language" {
         let value = match args.as_object()?.len() {
             0 => None,
@@ -98,6 +106,13 @@ pub(super) fn handle<R: Runtime>(invoke: Invoke<R>) -> bool {
     let request_id = id.to_owned();
     invoke.resolver.respond_async(async move {
         let result = match action {
+            Action::ShowCompanion => {
+                if crate::companion::send("show") {
+                    Ok(json!({"shown":true}))
+                } else {
+                    Err("UNAVAILABLE")
+                }
+            }
             Action::Language(change) => tauri::async_runtime::spawn_blocking(move || {
                 let dir = handle.path().app_config_dir().map_err(|_| "UNAVAILABLE")?;
                 let result = Language::preference(&dir, change)?;
@@ -148,6 +163,13 @@ mod tests {
     };
 
     #[test]
+    fn companion_command_cannot_address_a_task_or_send_arbitrary_input() {
+        let mut body = serde_json::json!({"version":1,"requestId":"b5fc8037-1d59-43b9-801e-e9d9fbae2c87","args":{}});
+        assert!(super::validated("show_companion", &body).is_some());
+        body["args"] = serde_json::json!({"action":"later","id":"1"});
+        assert!(super::validated("show_companion", &body).is_none());
+    }
+    #[test]
     fn login_accepts_only_credentials() {
         let mut body = serde_json::json!({"version":1,"requestId":"b5fc8037-1d59-43b9-801e-e9d9fbae2c87","args":{"username":"fixture","password":"test-only"}});
         assert!(super::validated("login", &body).is_some());
@@ -183,6 +205,22 @@ mod tests {
         };
         assert!(matches!(call("unregistered"), Err(value) if value == ipc["rejection"]));
         assert!(call("plugin:window|title").is_err());
+        let other = WebviewWindowBuilder::new(&app, "companion", Default::default()).build()?;
+        for name in super::COMMANDS {
+            let result = get_ipc_response(
+                &other,
+                InvokeRequest {
+                    cmd: name.into(),
+                    callback: CallbackFn(0),
+                    error: CallbackFn(1),
+                    url: origin.clone(),
+                    body: InvokeBody::default(),
+                    headers: Default::default(),
+                    invoke_key: INVOKE_KEY.to_string(),
+                },
+            );
+            assert!(matches!(result,Err(value) if value==ipc["rejection"]));
+        }
         Ok(())
     }
 }

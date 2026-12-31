@@ -658,6 +658,44 @@ class WorkspaceIT {
         }
 
         @Test
+        void desktopDeliveryIsOneShotAcrossForegroundAndBackground() throws Exception {
+            var session = new MockHttpSession();
+            session.setAttribute("verifiedAccount", OWNER);
+            for (var action : List.of("tray_en", "poll", "tray_zh")) {
+                var reply = http.perform(post("/api/v1/reminders")
+                                .header("Authorization", "Bearer " + DEVICE)
+                                .session(session)
+                                .contentType("application/json")
+                                .content("{\"action\":\"" + action + "\"}"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.delivery").doesNotExist())
+                        .andExpect(jsonPath("$.card.taskId").value(task))
+                        .andReturn()
+                        .getResponse();
+                assertThat(reply.getHeader("X-LifePilot-Notice")).isEqualTo(action.equals("tray_en") ? "plan" : null);
+            }
+        }
+
+        @Test
+        void foregroundFirstNeverPopsUpAndFollowupHasItsOwnDelivery() {
+            var first = service.handle(actor, "poll", null);
+            assertThat(service.handle(actor, "tray_en", null).delivery()).isNull();
+            service.handle(actor, "later", first.card().id());
+            jdbc.update("UPDATE intervention SET due_at=DATE_SUB(due_at,INTERVAL 10 MINUTE) WHERE status='queued'");
+            var again = service.handle(actor, "tray_zh", null);
+            assertThat(again.delivery()).isEqualTo("later");
+            assertThat(service.handle(actor, "tray_en", null).delivery()).isNull();
+            service.handle(actor, "smaller", again.card().id());
+            assertThatThrownBy(
+                            () -> service.handle(actor, "smaller", again.card().id()))
+                    .isInstanceOf(TaskUseCase.Conflict.class);
+            assertThat(jdbc.queryForObject("SELECT state FROM task", String.class))
+                    .isEqualTo("active");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outcome", Integer.class))
+                    .isZero();
+        }
+
+        @Test
         void queuedFollowupIsDeliveredOnlyOnceAndCompletingWithdrawsIt() {
             var id = service.handle(actor, "poll", null).card().id();
             service.handle(actor, "later", id);
@@ -686,6 +724,22 @@ class WorkspaceIT {
                     .isZero();
             assertThatThrownBy(() -> service.handle(new TaskUseCase.Actor(OTHER), "poll", null))
                     .isInstanceOf(WorkspaceUseCase.AccessDenied.class);
+        }
+
+        @Test
+        void requestedSnoozeOutlivesShortSlotButNotItsOwnExpiry() {
+            var card = service.handle(actor, "tray_en", null).card();
+            service.handle(actor, "later", card.id());
+            jdbc.update("UPDATE plan_item SET end_at='2026-12-01 13:05:00' WHERE task_id=?", task);
+            jdbc.update("UPDATE intervention SET due_at=DATE_SUB(due_at,INTERVAL 10 MINUTE) WHERE status='queued'");
+            var followup = service.handle(actor, "tray_en", null);
+            assertThat(followup.delivery()).isEqualTo("later");
+            jdbc.update("UPDATE intervention SET shown_at=DATE_SUB(shown_at,INTERVAL 5 MINUTE) WHERE status='shown'");
+            assertThatThrownBy(() ->
+                            service.handle(actor, "smaller", followup.card().id()))
+                    .isInstanceOf(TaskUseCase.Conflict.class);
+            assertThat(jdbc.queryForObject("SELECT state FROM task", String.class))
+                    .isEqualTo("pending");
         }
 
         @Test
