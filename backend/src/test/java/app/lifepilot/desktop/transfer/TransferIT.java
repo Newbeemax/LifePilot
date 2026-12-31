@@ -38,8 +38,9 @@ class TransferIT {
         db.update(
                 "INSERT INTO local_profile(id,subject_id,zone_name,preferences) VALUES(1,?,'Australia/Melbourne',JSON_OBJECT('initiative','L1'))",
                 owner);
+        db.update("INSERT INTO goal(id,title) VALUES(7,'Learning')");
         db.update(
-                "INSERT INTO task(id,request_key,title,due_at) VALUES(2,UUID_TO_BIN(UUID()),'父任务','2026-12-28 11:33:12.123')");
+                "INSERT INTO task(id,goal_id,request_key,title,due_at) VALUES(2,7,UUID_TO_BIN(UUID()),'父任务','2026-12-28 11:33:12.123')");
         db.update(
                 "INSERT INTO task(id,request_key,title,parent_id,state) VALUES(1,UUID_TO_BIN(UUID()),'Test','2','completed')");
         db.update(
@@ -59,6 +60,7 @@ class TransferIT {
         var data = PortableData.decode(raw, owner);
         assertThat(stage.inspect(data))
                 .containsEntry("task", 2)
+                .containsEntry("goal", 1)
                 .containsEntry("daily_plan", 2)
                 .containsEntry("outcome", 1);
         assertThat(db.queryForObject("SELECT COUNT(*) FROM lifepilotpreview.task", Integer.class))
