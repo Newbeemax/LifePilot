@@ -2,9 +2,17 @@
 
 **A local-first Windows planner that turns rough notes into a day you can review.**
 
-English · [简体中文](README_CH.md)  |  Windows x64 · v0.1.9 · Preview
+English · [简体中文](README_CH.md)  |  Windows x64 · v0.1.10 · Preview
 
 LifePilot helps you decide what fits around existing commitments. Type tasks one per line, or let a local model pick out dates and durations from English or Chinese. Review the proposed times, adjust the scope and confirm what to save. You decide when each task is complete.
+
+## From a goal to a first action
+
+Open **Tasks → Goal planner** and enter “I want to learn Java”. With the local AI extension running, choose **Get suggestions** to compare directions, first exercises and ways to check the result. **Enter manually** works without the model.
+
+- Save just the goal, try one standalone task, or save the current stage with up to eight actions. Each action title includes its check. The conversation, estimates and future stages stay in the preview.
+- Add available hours for today and the next six days if you want a schedule. Existing commitments stay in place. Actions that do not fit remain unscheduled. After saving, select **Confirm day** in date order. Closing the window keeps saved tasks and confirmed days.
+- Select **Continue a saved goal** to add another stage. Each stage is a parent task. Only its actions go on the calendar. You decide when work is complete.
 
 ## A day in LifePilot
 
@@ -23,7 +31,7 @@ With **09:00–12:00** and **14:00–17:00** available and a meeting already boo
 
 ## Try it on Windows
 
-**Installed app.** Run `LifePilot-0.1.9-win-x64-Setup.exe` from a local build. The installer bundles Java 21 and MySQL 8.4. WebView2 setup requires internet access if it is missing. The prototype is unsigned. This repository contains the source and build scripts.
+**Installed app.** Run `LifePilot-0.1.10-win-x64-Setup.exe` from a local build. The installer bundles Java 21 and MySQL 8.4. WebView2 setup requires internet access if it is missing. The prototype is unsigned. This repository contains the source and build scripts.
 
 1. Create a local account and open **Daily plan → AI plan preview**.
 2. Choose today or one of the next six days. Enter a title per line and select **Use lines** to try it without Docker or AI.
@@ -109,9 +117,13 @@ flowchart LR
     UI["React + TypeScript"] -->|IPC| Host["Tauri / Rust"]
     Host -->|HTTP| API["Java 21 / Spring Boot"]
     API -->|MyBatis| DB[("MySQL 8.4")]
-    API -.->|Optional note parsing| AI["FastAPI"]
+    API -.->|Optional parsing and goal suggestions| AI["FastAPI"]
     AI --> Model["Ollama / Qwen3.5-4B"]
 ```
+
+**Goal planning.** The [goal panel](desktop/src/app/goals/GoalPlanner.tsx) sends only submitted text to the [local recommendation service](ai-service/app/recommendation/service.py). Actions are expanded after you choose a direction. The [preview session](backend/src/main/java/app/lifepilot/application/goal/GoalPreviewSession.java) lasts ten minutes and replaces the token on review. The [commit service](backend/src/main/java/app/lifepilot/application/goal/GoalCommitService.java) rechecks revisions, tasks and times for each day and reuses saved action IDs. The model has no plan write access.
+
+**Daily planning.**
 
 1. **Extract.** [AiPlan](desktop/src/app/AiPlan.tsx) sends a note through the [Rust host](desktop/src-tauri/src/adapters/backend/preview.rs). The optional [interpreter](ai-service/app/planning/interpreter.py) returns up to eight candidates with source quotes.
 2. **Schedule.** [TimeNormalizer](backend/src/main/java/app/lifepilot/domain/plan/TimeNormalizer.java) resolves dates in the workspace time zone. [ScheduleEngine](backend/src/main/java/app/lifepilot/domain/plan/ScheduleEngine.java) keeps existing slots and finds continuous gaps that respect deadlines and step order.
@@ -165,7 +177,7 @@ docker compose @opts stop ollama
 
 ## Verification
 
-v0.1.9 passed 286 automated tests across React (79), Rust (31), Java (111) and FastAPI (65). Isolated Windows checks covered first start, restart, upgrade from 0.1.8, interrupted updates and local Qwen previews in both languages.
+v0.1.10 passed 405 automated tests across React (81), Rust (32), Java (115) and FastAPI (177). Isolated Windows checks covered manual and local AI flows, cancellation, repeated requests, daily confirmation, restart, upgrade from 0.1.9 and interrupted updates.
 
 Use Git and Python 3.11 or later for repository checks. The full suite requires the toolchains above and Docker access. Run it only in a trusted checkout.
 
@@ -173,6 +185,12 @@ Use Git and Python 3.11 or later for repository checks. The full suite requires 
 python tools/check_repo.py
 python -m unittest discover -s tools -p test_git_checks.py
 ./Test-Contracts.ps1
+```
+
+The installer check uses a temporary account and database. Close the desktop app and stop the AI extension to free the local ports. Add `--live` to exercise local inference with Docker and a provisioned model volume.
+
+```powershell
+python tools/check_goal_flow.py .local/installers/LifePilot-0.1.10-win-x64-Setup.exe
 ```
 
 ## Technical documentation
