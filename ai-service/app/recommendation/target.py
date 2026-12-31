@@ -42,7 +42,12 @@ def target(text: str) -> Target:
         positive = re.sub(
             r"\bbuild (?:a |the )?habit (?:of|using|with)\b", "habit using", positive
         )
-        build = re.search(_BUILD, positive)
+        # Check the object of the verb. Using Python to make a tool is development.
+        # Using that tool to create a report is an end-user action.
+        build = re.search(
+            rf"(?:{_BUILD}|写|做|\bmake\b)[^，。！？,.;!?]{{0,48}}(?:{_PRODUCT})",
+            positive,
+        )
         use = re.search(_USE, positive)
         if build and has(_NO_BUILD):
             return "conflict"
@@ -77,6 +82,8 @@ class FitCheck:
     """Reject high-confidence goal drift before model text reaches a trial."""
 
     _RESOURCE = (
+        r"(?:接入|处理|使用|采集)(?:真实|生产)流量|"
+        r"\b(?:handle|access|process|collect) (?:real|production|live) traffic\b|"
         r"旧项目|已有项目|遗留项目|生产日志|慢查询日志|真实客户数据|购买|订阅|现有代码库|"
         r"\b(?:legacy (?:code|project|system)|existing (?:codebase|repo|project)|"
         r"production logs?|slow query log|real client data|buy|purchase|subscribe)\b"

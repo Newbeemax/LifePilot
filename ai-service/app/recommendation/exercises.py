@@ -43,6 +43,9 @@ class Exercises:
         if ctx.outcome == "portfolio" and has(r"分析|analys|analytics"):
             return (PORTFOLIO,)
         if ctx.domain == "project":
+            # Filtering on metadata and searching the body have different acceptance criteria.
+            if has(r"标签|\btags?\b") and has(r"搜索|查找|筛选|检索|search|find|filter"):
+                return (TAG_FILTER,)
             if has(r"借书|借阅|lending|borrow"):
                 return (LENDING,)
             if has(r"习惯|打卡|habit|check.in") and not has(r"阅读器|reminder|提醒"):
@@ -279,5 +282,22 @@ RHYTHM = (
             ),
             ("尝试在一根弦上找出对应的音", "Try matching the notes on a single string"),
         ),
+    ),
+)
+
+
+TAG_FILTER = Starter(
+    ("按标签筛选", "Filter by tag"),
+    ("用一个反例区分标签匹配和正文搜索。", "Distinguish a tag match from a text match."),
+    ("同一个词分别作为标签和正文", "One term as metadata and text"),
+    (
+        (
+            "画出筛选结果。示例 A 带“旅行”标签，B 只在正文提到“旅行”。按“旅行”标签筛选。",
+            "Sketch a tag filter. Item A has the travel tag. "
+            "B mentions travel only in its text. Filter by "
+            "the travel tag.",
+        ),
+        ("结果只显示 A，并能说明排除 B 的原因。", "Only A appears. Explain why B is excluded."),
+        ("验证多标签情况", "Test an item with multiple tags"),
     ),
 )

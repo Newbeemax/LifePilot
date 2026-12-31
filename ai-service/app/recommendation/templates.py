@@ -40,15 +40,28 @@ class Template:
                 "用一则岗位说明核对疑问",
                 "Check the question against a job description",
             )
-        if ctx.domain == "learning" and ctx.level == "beginner":
+        if ctx.outcome == "use":
             action = (
-                "围绕“{focus}”，列一个生活中的例子和一个想弄清的问题。",
-                "For “{focus}”, name an everyday example and one question about it.",
+                "在现有工具里试一次“{focus}”，比较操作前后的结果。用示例数据即可。",
+                "Try “{focus}” once in the existing tool with "
+                "sample data. Compare before and after.",
             )
             evidence = (
-                "有一个具体例子和一个问题。",
-                "Check for a concrete example and a question.",
+                "指出执行的操作和一处可观察的结果。",
+                "Identify the operation and one observable result.",
             )
+            next_stage = ("换一个示例复核", "Repeat with another example")
+        if ctx.domain == "learning" and ctx.level == "beginner":
+            # Let beginners try the skill before reflecting on it.
+            action = (
+                "从“{focus}”中选一个最简单的动作，试一次，再说出一个发现。",
+                "Try the simplest part of “{focus}” once. Describe one thing you noticed.",
+            )
+            evidence = (
+                "能展示或复述这次尝试，并指出一处具体细节。",
+                "Show or describe the attempt and identify one specific detail.",
+            )
+            next_stage = ("只改变一个细节再试一次", "Change one detail and try again")
         if ctx.domain == "learning" and ctx.level == "experienced":
             action = (
                 "用一个最小示例尝试“{focus}”，对照预期检查实际结果。",

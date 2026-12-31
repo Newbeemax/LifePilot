@@ -63,6 +63,8 @@ def test_specific_actions_are_verifiable_without_a_model(note: str, word: str) -
         ("Use the existing app", "Develop a dashboard", "goal-drift"),
         ("Improve my listening", "Buy a course", "unverified-resource"),
         ("Improve my code", "Open your legacy project", "unverified-resource"),
+        ("Improve concurrency", "Process live traffic", "unverified-resource"),
+        ("提高并发编程能力", "使用生产流量", "unverified-resource"),
         ("想练习排错", "查看生产日志", "unverified-resource"),
         ("Improve my French", "Speak fluently instantly", "unsupported-claim"),
         ("想练发音，不买课程", "付费课程", "constraint-no-purchase"),
@@ -115,3 +117,37 @@ def test_specific_sql_request_not_diluted_by_general_template() -> None:
     assert (
         run("Improve my SQL joins", direction(focus="Join two mock tables")).source == "model"
     )
+
+
+@pytest.mark.parametrize(
+    "note", ["想做按标签筛选资料的应用", "Build a tool to filter photos by tag"]
+)
+def test_tag_filter_has_a_negative_example(note: str) -> None:
+    result = asyncio.run(Advisor(None).suggest(note))
+    assert result.source == "template"
+    trial = result.options[0].trial
+    assert "A" in trial.evidence and "B" in trial.evidence
+
+
+def test_practice_precedes_reflection_for_a_beginner() -> None:
+    reply = run("I am a beginner. Improve my lettering", direction(focus="Trace a line"))
+    trial = reply.options[0].trial
+    assert "Trace a line" in trial.task and "attempt" in trial.evidence
+
+
+def test_tool_use_translates_into_an_operation() -> None:
+    reply = run("Use my app to practise sorting", direction(focus="Sort the example list"))
+    assert "existing tool" in reply.options[0].trial.task
+
+
+@pytest.mark.parametrize(
+    ("note", "expected"),
+    [
+        ("想用 Python 做图片整理工具", "build"),
+        ("用现有应用写报告", "use"),
+        ("Use Python to make a file sorter app", "build"),
+        ("Use my existing app to create a report", "use"),
+    ],
+)
+def test_which_object_is_being_created(note: str, expected: str) -> None:
+    assert Context.parse(note).outcome == expected

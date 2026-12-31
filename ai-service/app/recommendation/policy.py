@@ -109,7 +109,10 @@ class Context:
         elif has(
             r"想练|练习|学习|复习|提升|提高|"
             r"\b(?:learn|practi[cs]e|improve|refresh)\b"
-        ) and has(r"接口设计|后端|数据库|表格|backend|api design|sql\b|tabular|spreadsheet"):
+        ) and has(
+            r"接口设计|后端|数据库|表格|backend|"
+            r"api design|sql\b|tabular|spreadsheet"
+        ):
             # A missing project or dataset in the note is not a request to create software.
             domain = "learning"
         elif has(
