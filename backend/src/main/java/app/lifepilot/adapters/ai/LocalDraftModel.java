@@ -1,6 +1,8 @@
 package app.lifepilot.adapters.ai;
 
+import app.lifepilot.domain.goal.GoalSpec.*;
 import app.lifepilot.domain.plan.InterpretedNote;
+import app.lifepilot.ports.goal.GoalGateway;
 import app.lifepilot.ports.plan.TimeInterpretationGateway;
 import app.lifepilot.ports.task.DraftModel;
 import java.net.URI;
@@ -15,7 +17,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Fixed loopback companion. Never send the desktop session, login or activity data. */
 @Component
 @Profile("desktop")
-public class LocalDraftModel implements DraftModel, TimeInterpretationGateway {
+public class LocalDraftModel implements DraftModel, TimeInterpretationGateway, GoalGateway {
     private final ObjectMapper json;
     private final HttpClient client = HttpClient.newBuilder()
             .proxy(HttpClient.Builder.NO_PROXY)
@@ -26,10 +28,20 @@ public class LocalDraftModel implements DraftModel, TimeInterpretationGateway {
         this.json = json;
     }
 
+    @Override
+    public Optional<Advice> suggest(String note) {
+        return request("goals", Map.of("text", note), Advice.class, 16384);
+    }
+
+    @Override
+    public Optional<Route> expand(String note, Choice choice) {
+        return request("goals/route", Map.of("text", note, "choice", choice), Route.class, 16384);
+    }
+
     record Output(List<String> titles) {}
 
     /** Share the authenticated loopback transport with title generation. */
-    private <T> Optional<T> request(String path, Map<String, String> body, Class<T> type, int maxBytes) {
+    private <T> Optional<T> request(String path, Map<String, ?> body, Class<T> type, int maxBytes) {
         try {
             var token = Files.readString(Path.of(System.getenv("LOCALAPPDATA"), "LifePilot", "task-ai.token"))
                     .strip();

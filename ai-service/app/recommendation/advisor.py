@@ -1,4 +1,4 @@
-"""Experimental preview only. No HTTP route, plan writes or persistent state."""
+"""Recommendation preview only. No plan writes or persistent state."""
 
 import json
 import re

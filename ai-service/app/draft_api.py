@@ -16,12 +16,14 @@ from app.planning.grounding import Grounding
 from app.planning.interpreter import LocalInterpreter
 from app.planning.schemas import Interpretation, InterpretationInput, Proposals
 from app.qwen import LocalQwen
+from app.recommendation.service import Note, Options, RecommendationService, Route, Selection
 
 
 def create_app(
     token: str,
     model: ModelAdapter[DraftInput],
     interpreter: ModelAdapter[InterpretationInput] | None = None,
+    goals: RecommendationService | None = None,
 ) -> FastAPI:
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     install_error_handlers(api)
@@ -70,6 +72,31 @@ def create_app(
         except ValueError:
             raise HTTPException(503) from None
 
+    service = goals or RecommendationService(None)
+
+    @api.post("/internal/v1/goals")
+    async def recommend(body: Note) -> Options:
+        if lock.locked():
+            raise HTTPException(429)
+        async with lock:
+            try:
+                async with asyncio.timeout(29):
+                    return await service.suggest(body)
+            except ValueError:
+                raise HTTPException(422) from None
+            except TimeoutError:
+                raise HTTPException(503) from None
+
+    @api.post("/internal/v1/goals/route")
+    async def expand(body: Selection) -> Route:
+        if lock.locked():
+            raise HTTPException(429)
+        async with lock:
+            try:
+                return await service.route(body)
+            except ValueError:
+                raise HTTPException(422) from None
+
     return api
 
 
@@ -78,4 +105,6 @@ def production() -> FastAPI:
     if not re.fullmatch("[a-fA-F0-9]{64}", token):
         raise RuntimeError("Missing task AI configuration")
     client = LocalQwen()
-    return create_app(token, DraftGenerator(client), LocalInterpreter(client))
+    return create_app(
+        token, DraftGenerator(client), LocalInterpreter(client), RecommendationService(client)
+    )
