@@ -22,7 +22,7 @@ class Template:
     evidence: Pair
     next_stage: Pair
 
-    def trial(self, ctx: Context, name: str, focus: str) -> Trial:
+    def trial(self, ctx: Context, name: str, focus: str, minutes: int) -> Trial:
         index = 0 if ctx.chinese else 1
         action = self.action
         evidence = self.evidence
@@ -49,6 +49,15 @@ class Template:
                 "有一个具体例子和一个问题。",
                 "Check for a concrete example and a question.",
             )
+        if ctx.domain == "learning" and ctx.level == "experienced":
+            action = (
+                "用一个最小示例尝试“{focus}”，对照预期检查实际结果。",
+                "Try “{focus}” on a small example. Compare the result with your prediction.",
+            )
+            evidence = (
+                "能说明预期、实际结果和两者是否一致。",
+                "Identify the prediction, the result and whether they match.",
+            )
         if "oral" in ctx.flags:
             action = (
                 "围绕“{focus}”用目标语言口述两句，第二句给一个具体例子。",
@@ -71,8 +80,7 @@ class Template:
                 "The sketch pairs one sample with its group. Originals are untouched.",
             )
             next_stage = ("在模拟数据上核对分组规则", "Check grouping on mock data")
-        # The requested cap bounds the first trial only, never the whole roadmap.
-        minutes = min(ctx.cap or 10, 5 if "low-energy" in ctx.flags else 10)
+        focus = focus.rstrip("。.") or focus
         return Trial(
             action[index].format(focus=focus),
             evidence[index],

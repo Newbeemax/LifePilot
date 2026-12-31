@@ -9,7 +9,7 @@ from pydantic import Field, StringConstraints
 
 from app.inference import ModelAdapter, ModelFailure, Payload, invoke
 from app.qwen import LocalQwen
-from app.recommendation.policy import Context, Intent
+from app.recommendation.policy import Context, Intent, budget
 from app.recommendation.templates import TEMPLATES, Trial
 
 Phrase = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -66,17 +66,25 @@ class LocalAdvisor:
             "For a single task or appointment return task or event and no directions. "
             "Name the direction in a short title. Explain a practical benefit. "
             "Focus must be one very small concrete example or situation, not a plan. "
-            "Do not assume access to an existing codebase or prior work. "
+            "Keep the stated purpose and audience. Never assume prior work or tools. "
+            "Do not include any duration, the app sets the timer. "
             "Do not merely echo the request as a reason. "
             "No code, links, citations, installations, "
             "schedules, resource assumptions or claims "
             "of success. Never contradict the user's "
             "constraints. Maximum 10 words per field. " + TEMPLATES[ctx.domain].guide
         )
+        if ctx.domain == "career" and ctx.intent == "explore":
+            instructions += " Use two specific job titles. Focus on a typical duty for each."
         if "oral" in ctx.flags:
-            instructions += " Only spoken practice. Focus is a short conversation topic."
+            instructions += (
+                " Spoken practice only. Keep the exact subject, speaker and audience."
+            )
         if "read-only" in ctx.flags:
-            instructions += " Use a mock example only. No file operations."
+            instructions += (
+                " Use fictional data only. No file operations or "
+                "commands. Keep the requested operation."
+            )
         if ctx.level == "beginner":
             instructions += " Use simple examples that need no prior study."
         language = "Chinese" if ctx.chinese else "English"
@@ -130,7 +138,20 @@ class Guard:
             re.I,
         ):
             return "unsupported-content"
+        if "read-only" in ctx.flags and re.search(
+            r"\b(?:ls|rm|cp|mv|dir|del|ren|copy|chmod)\s+[-/\w]|命令行|执行命令", text, re.I
+        ):
+            return "constraint-read-only"
         for flag, pattern in cls.EXCLUSIONS.items():
+            if flag == "no-basics":
+                # Tolerate a narrow negation in the rationale only, never in the action.
+                why = re.sub(
+                    rf"(?:without |skip(?:ping)? |跳过|略过)(?:{pattern})",
+                    "",
+                    d.why,
+                    flags=re.I,
+                )
+                text = " ".join((d.name, why, d.focus))
             if flag in ctx.flags and re.search(pattern, text, re.I):
                 return "constraint-" + flag
         return None
@@ -182,6 +203,18 @@ class Advisor:
             problem = Guard.check(ctx, d)
             if problem:
                 return self._manual(ctx, problem)
-            trial = TEMPLATES[ctx.domain].trial(ctx, d.name, d.focus)
+            # Keep a single explicit model duration only if it fits the local trial.
+            stated: set[int] = set()
+            for phrase in (d.name, d.focus, d.why):
+                minutes, ambiguous = budget(phrase)
+                if ambiguous:
+                    return self._manual(ctx, "check-duration")
+                if minutes is not None:
+                    stated.add(minutes)
+            limit = min(ctx.cap or 30, 5 if "low-energy" in ctx.flags else 30)
+            if len(stated) > 1 or any(n > limit for n in stated):
+                return self._manual(ctx, "check-duration")
+            duration = next(iter(stated), min(limit, 10))
+            trial = TEMPLATES[ctx.domain].trial(ctx, d.name, d.focus, duration)
             options.append(Option(d, trial))
         return Advice("preview", proposal.intent, tuple(options))

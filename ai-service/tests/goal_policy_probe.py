@@ -11,6 +11,7 @@ from app.qwen import LocalQwen
 from app.recommendation.advisor import Advisor, LocalAdvisor, Query
 from app.recommendation.policy import Context
 from tests.goal_cases import CASES
+from tests.goal_final import FINAL
 from tests.goal_holdout import HOLDOUT
 
 
@@ -30,9 +31,12 @@ class Capture:
 
 async def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--holdout", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--holdout", action="store_true")
+    group.add_argument("--final", action="store_true")
     args = parser.parse_args()
-    for case in HOLDOUT if args.holdout else CASES:
+    cases = FINAL if args.final else HOLDOUT if args.holdout else CASES
+    for case in cases:
         probe = Capture()
         ctx = Context.parse(case.text)
         start = perf_counter()

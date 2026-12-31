@@ -134,3 +134,34 @@ def test_length_and_experience() -> None:
     assert Context.parse("零基础想学做饭").level == "beginner"
     assert Context.parse("I know C++").level == "experienced"
     assert Context.parse("I want a five-minute trial").cap == 5
+
+
+def test_meridiem_is_not_one_minute() -> None:
+    assert Context.parse("Meet at 9:30 am for forty minutes").cap == 40
+    assert Context.parse("Meet at 9 am").cap is None
+
+
+@pytest.mark.parametrize("why", ["跳过基础语法", "Practise async without syntax basics."])
+def test_negation_only_in_reason(why: str) -> None:
+    note = "Improve Java, skip basics"
+    assert run(note, dict(direction(), why=why)).status == "preview"
+    assert run(note, dict(direction(focus="Basic syntax"), why=why)).status == "review"
+
+
+def test_display_duration_matches_focus() -> None:
+    result = run("Start a habit, 12 minutes", direction(focus="Draw for 12 minutes."))
+    trial = result.options[0].trial
+    assert trial.minutes == 12 and ".." not in trial.task
+
+
+@pytest.mark.parametrize(
+    ("note", "name", "focus"),
+    [
+        ("Start a habit, 12 minutes", "Drawing", "Draw for 20 minutes"),
+        ("练习画画", "画五分钟", "画十分钟"),
+        ("Improve my routine, tired", "Read", "Read for 8 minutes"),
+        ("Build a read-only tool", "Group", "ls -1"),
+    ],
+)
+def test_inconsistent_or_unsupported_action(note: str, name: str, focus: str) -> None:
+    assert run(note, direction(name, focus)).status == "review"

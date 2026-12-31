@@ -30,7 +30,7 @@ _PURPOSE = (
     r"应聘|练|想做|improve|refresh|practi[cs]e|habit|build|"
     r"interview|portfolio|apply|organise|organize|"
     r"resume|create|develop|start a|work on|"
-    r"i want (?:a|an|to) |i would like to|i.d like to"
+    r"i want (?:a|an|to) |i would like to|i'd like to"
 )
 _PRACTICE = (
     r"口语|只练口语|只说不写|只口述|不写字|只练说|"
@@ -39,7 +39,7 @@ _PRACTICE = (
 )
 
 _EXPERIENCE = (
-    r"有经验|有基础|熟悉|跳过.*基础|写过|工作经验|"
+    r"有经验|有基础|熟悉|跳过(?:基础|语法)|写过|工作经验|"
     r"experienced|skip .*syntax|skip .*basics|i know |"
     r"worked with|years? (?:of |using )"
 )
@@ -53,6 +53,14 @@ _BEGINNER = (
 def budget(text: str) -> tuple[int | None, bool]:
     """A single trial must fit one slot. Don't add slots or infer an absent budget."""
     clean = re.sub(r"(?<=\w)-(?=minutes?\b|hours?\b)", " ", text.lower())
+    # In "9:30 am", the generic duration parser could otherwise read "a m".
+    clean = re.sub(r"\b[ap]\.?m\b\.?", " ", clean)
+    tens = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60}
+    clean = re.sub(
+        r"\b(twenty|thirty|forty|fifty|sixty)(?=\s+min)",
+        lambda m: str(tens[m[1]]),
+        clean,
+    )
     spans = lengths(clean)
     if len(spans) > 1 or (spans and spans[0][2] is None):
         return None, True
@@ -122,7 +130,7 @@ class Context:
                     r"read[ -]only|original (?:file|photo)|originals",
                 ),
                 ("low-energy", r"累|没精力|tired|exhausted|low energy"),
-                ("no-basics", r"跳过.*基础|skip .*syntax|skip .*basics"),
+                ("no-basics", r"跳过(?:基础|语法)|skip .*syntax|skip .*basics"),
             )
             if has(pattern)
         )
