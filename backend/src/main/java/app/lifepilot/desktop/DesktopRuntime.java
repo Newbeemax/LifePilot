@@ -1,6 +1,7 @@
 package app.lifepilot.desktop;
 
 import app.lifepilot.desktop.transfer.TransferDialog;
+import app.lifepilot.diagnostics.Diagnostics;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -38,7 +39,14 @@ public final class DesktopRuntime {
                 throw new IOException("Desktop resources unavailable");
             }
             try (var database = new ManagedMySql(root, mysql)) {
-                String password = database.start(migrations);
+                String password;
+                try {
+                    password = database.start(migrations);
+                } catch (Exception failure) {
+                    // Spring logging is not running yet. The native host recognises this fixed marker.
+                    System.out.println("LIFEPILOT_MYSQL_START_FAILED");
+                    throw failure;
+                }
                 var app = new SpringApplication(entry);
                 app.setRegisterShutdownHook(false);
                 app.addInitializers(ctx -> ctx.getEnvironment()
@@ -71,7 +79,10 @@ public final class DesktopRuntime {
                             .join();
                     TrayNotice.shutdown();
                     TransferDialog.shutdown();
-                    if (!stop.isDone()) throw new IOException("Database stopped unexpectedly");
+                    if (!stop.isDone()) {
+                        Diagnostics.error("mysql.runtime", "DATABASE_EXITED");
+                        throw new IOException("Database stopped unexpectedly");
+                    }
                 }
             }
         }

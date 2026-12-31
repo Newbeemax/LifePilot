@@ -1,4 +1,5 @@
-import { request, isRecord } from "./ipc";
+import { isRecord } from "./ipc";
+import { PreviewSession } from "./preview";
 
 export type Hours = { start: string; end: string };
 export type Edit = {
@@ -83,14 +84,7 @@ function review(data: unknown): Review {
 
 /** Each modal owns one job. Retries carry the existing offer token, never a second set of rows. */
 export class PlanPreviewService {
-  private readonly id = crypto.randomUUID();
-  private cancelled = false;
-  private async send(action: string, fields: object = {}) {
-    if (this.cancelled) throw new Error("CANCELLED");
-    const reply = await request("plan_preview", { action, id: this.id, ...fields });
-    if (this.cancelled) throw new Error("CANCELLED");
-    return reply;
-  }
+  private readonly session = new PreviewSession("plan_preview");
   async generate(
     day: string,
     revision: number,
@@ -98,32 +92,23 @@ export class PlanPreviewService {
     hours: Hours[],
     manual: boolean,
   ) {
-    let reply = await this.send(manual ? "manual" : "generate", {
+    const reply = await this.session.send(manual ? "manual" : "generate", {
       day,
       revision,
       text,
       hours,
     });
-    const until = Date.now() + 38000;
-    while (isRecord(reply) && reply.status === "pending" && Date.now() < until) {
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      reply = await this.send("poll");
-    }
     return review(reply);
   }
   async replan(token: string, hours: Hours[], goal: string, edits: Edit[]) {
-    return review(await this.send("replan", { token, hours, goal, edits }));
+    return review(await this.session.send("replan", { token, hours, goal, edits }));
   }
   async confirm(token: string) {
-    const reply = await this.send("confirm", { token });
+    const reply = await this.session.send("confirm", { token });
     if (isRecord(reply) && reply.status === "expired") throw new Error("EXPIRED");
     if (!isRecord(reply) || reply.status !== "saved") throw new Error("UNAVAILABLE");
   }
   cancel() {
-    if (this.cancelled) return;
-    this.cancelled = true;
-    void request("plan_preview", { action: "cancel", id: this.id }).catch(
-      () => undefined,
-    );
+    this.session.cancel();
   }
 }

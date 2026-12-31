@@ -2,9 +2,17 @@
 
 **一款本地优先的 Windows 桌面助手，把零散想法整理成可以核对和修改的每日计划。**
 
-[English](README.md) · 简体中文  |  Windows x64 · v0.1.9 · 预览版
+[English](README.md) · 简体中文  |  Windows x64 · v0.1.10 · 预览版
 
 已有会议不能动，临时多了几件事，今天还能做多少？LifePilot 会根据可用时间安排任务，标出冲突和空档。可以逐行输入任务，也可以让本地模型识别中英文里的日期和用时。计划由你确认后保存，任务成果也由你认定。
+
+## 从目标到行动
+
+在 **任务 → 目标建议** 输入“我想学 Java”。启用本机 AI 扩展后，点击 **获取建议**，比较方向、首次试做和核验方式。也可以直接选择 **手动填写**，无需启动模型。
+
+- 可以只保存目标、试做一项独立任务，或保存当前阶段及最多八项行动。行动名称和核验说明一起保存。原始对话、估时和后续阶段仅用于预览。
+- 按需填写从今天起七天内的空档。已有安排保持原位，放不下的行动会列为暂不排期。保存行动后，按日期依次点击 **确认当天**。关闭窗口会保留已保存的任务和已确认的日期。
+- 在 **继续已有目标** 中选择目标，可再添加一个阶段。每个阶段是一项主任务，只有行动参与排程。任务完成情况由用户确认。
 
 ## 一天怎么安排
 
@@ -23,7 +31,7 @@
 
 ## 在 Windows 上体验
 
-**安装版**　运行本地构建的 `LifePilot-0.1.9-win-x64-Setup.exe`。安装包内置 Java 21 和 MySQL 8.4，缺少 WebView2 时需联网安装。当前原型尚未进行数字签名，仓库提供源代码和构建脚本。
+**安装版**　运行本地构建的 `LifePilot-0.1.10-win-x64-Setup.exe`。安装包内置 Java 21 和 MySQL 8.4，缺少 WebView2 时需联网安装。当前原型尚未进行数字签名，仓库提供源代码和构建脚本。
 
 1. 创建本地账户，进入 **每日计划 → AI 计划预览**。
 2. 选择今天或未来六天中的一天。每行输入一项任务，点击 **按行预览** 即可体验，无需 Docker 或 AI。
@@ -109,9 +117,13 @@ flowchart LR
     UI["React + TypeScript"] -->|IPC| Host["Tauri / Rust"]
     Host -->|HTTP| API["Java 21 / Spring Boot"]
     API -->|MyBatis| DB[("MySQL 8.4")]
-    API -.->|可选原文解析| AI["FastAPI"]
+    API -.->|可选原文解析与目标建议| AI["FastAPI"]
     AI --> Model["Ollama / Qwen3.5-4B"]
 ```
+
+**目标建议**　[目标面板](desktop/src/app/goals/GoalPlanner.tsx) 只把提交的文字交给[本机推荐服务](ai-service/app/recommendation/service.py)。选定方向后再展开行动。[预览会话](backend/src/main/java/app/lifepilot/application/goal/GoalPreviewSession.java) 有效期为十分钟，重新预览会替换令牌。[保存服务](backend/src/main/java/app/lifepilot/application/goal/GoalCommitService.java) 按天复核版本、任务和时段，复用已保存的行动编号。模型无法直接写入计划。
+
+**每日计划**
 
 1. **提取**　[AiPlan](desktop/src/app/AiPlan.tsx) 经 [Rust 宿主](desktop/src-tauri/src/adapters/backend/preview.rs) 发起请求。可选的[本地解析服务](ai-service/app/planning/interpreter.py) 返回最多 8 个候选项及原文证据。
 2. **排程**　[TimeNormalizer](backend/src/main/java/app/lifepilot/domain/plan/TimeNormalizer.java) 按工作空间时区处理日期。[ScheduleEngine](backend/src/main/java/app/lifepilot/domain/plan/ScheduleEngine.java) 保留既有安排，按截止时间与步骤顺序寻找连续空档。
@@ -163,9 +175,15 @@ docker compose @opts stop ollama
 
 </details>
 
+## 本地错误日志
+
+从当前源码构建的 Windows 安装版将错误写入 `%LOCALAPPDATA%\app.lifepilot.desktop\runtime\logs\errors.jsonl`。开发版桌面宿主使用 `.local/logs/`。每个文件最多 512 KiB，保留当前文件与上一个文件。日志不随 `.lpb` 备份迁移。
+
+按 `timeMs`（Unix 毫秒）、`operation` 和 `code` 定位故障。接口错误可通过 `traceId` 与后端响应对应，多操作接口还会列出已识别的 `action`。例如 `AI_NOT_CONFIGURED` 表示尚未配置本机 AI，手动录入仍可用。开发环境中使用 `docker compose logs backend` 查看 Java 服务日志。
+
 ## 验证
 
-v0.1.9 通过 286 项自动化测试，包含 React 79 项、Rust 31 项、Java 111 项和 FastAPI 65 项。Windows 隔离验收覆盖首次启动、重启、从 0.1.8 升级、中断恢复和本地 Qwen 中英文预览。
+当前源码通过 411 项自动化测试，包含 React 84 项、Rust 34 项、Java 116 项和 FastAPI 177 项。Windows 隔离验收覆盖手动与本机 AI 两条路径、编辑被拒后的重试、逐日确认、重启和日志过滤。原 v0.1.10 安装包另已验证从 0.1.9 升级及中断恢复。
 
 仓库检查依赖 Git 和 Python 3.11 及以上版本。完整验证依赖上述工具链及 Docker，仅在可信工作区运行。
 
@@ -173,6 +191,12 @@ v0.1.9 通过 286 项自动化测试，包含 React 79 项、Rust 31 项、Java 
 python tools/check_repo.py
 python -m unittest discover -s tools -p test_git_checks.py
 ./Test-Contracts.ps1
+```
+
+安装包验收使用临时账户和独立资料库。先退出桌面应用并停止已有 AI 扩展，确保本机端口空闲。追加 `--live` 可验证本地模型，需要 Docker 和已准备的模型卷。
+
+```powershell
+python tools/check_goal_flow.py .local/installers/LifePilot-0.1.10-win-x64-Setup.exe
 ```
 
 ## 技术文档

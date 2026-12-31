@@ -1,6 +1,7 @@
 package app.lifepilot.desktop.transfer;
 
-import app.lifepilot.application.task.TaskUseCase;
+import app.lifepilot.api.SessionAccess;
+import app.lifepilot.diagnostics.Diagnostics;
 import jakarta.servlet.http.HttpServletRequest;
 import java.nio.file.*;
 import java.util.*;
@@ -33,7 +34,8 @@ final class TransferController {
     @PostMapping("/api/v1/transfer/{mode}/{locale}")
     Result run(HttpServletRequest request, @PathVariable String mode, @PathVariable String locale) {
         var session = request.getSession(false);
-        var actor = TaskUseCase.Actor.require(session == null ? null : session.getAttribute("verifiedAccount"));
+        Diagnostics.action(mode);
+        var actor = SessionAccess.actor(session);
         boolean save = mode.equals("export");
         if ((!save && !mode.equals("restore"))
                 || !Set.of("en-AU", "zh-CN").contains(locale)
@@ -49,7 +51,7 @@ final class TransferController {
             if (key == null) return new Result("cancelled");
             try {
                 var owner = actor.account().subject();
-                if (expired(start) || !actor.account().equals(session.getAttribute("verifiedAccount")))
+                if (expired(start) || !actor.account().equals(session.getAttribute(SessionAccess.ACCOUNT)))
                     return new Result("cancelled");
                 if (save) {
 
@@ -63,15 +65,18 @@ final class TransferController {
                 var before = store.before(data);
                 var counts = preview.inspect(data);
                 if (!dialog.confirm(data, counts) || expired(start)) return new Result("cancelled");
-                if (!actor.account().equals(session.getAttribute("verifiedAccount"))) return new Result("cancelled");
+                if (!actor.account().equals(session.getAttribute(SessionAccess.ACCOUNT)))
+                    return new Result("cancelled");
                 store.replace(data, before);
                 return new Result("restored");
             } finally {
                 Arrays.fill(key, '\0');
             }
         } catch (TransferStore.WrongWorkspace mismatch) {
+            Diagnostics.warning("transfer.restore", "WORKSPACE_MISMATCH");
             return new Result("conflict");
         } catch (Exception invalid) {
+            Diagnostics.error(save ? "transfer.export" : "transfer.restore", save ? "WRITE_FAILED" : "RESTORE_FAILED");
             return new Result(save ? "write_failed" : "restore_failed");
         } finally {
             busy.set(false);

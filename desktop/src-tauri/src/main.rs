@@ -2,6 +2,7 @@
 
 mod adapters;
 mod commands;
+mod diagnostics;
 mod policy;
 mod tray;
 
@@ -37,6 +38,7 @@ fn run() -> Result<(), &'static str> {
         tauri::generate_context!(),
     )?;
     let runtime = adapters::runtime::HostRuntime::current(app.handle())?;
+    diagnostics::init(&runtime.directory);
     let background = adapters::autostart::background(
         std::env::args_os()
             .nth(1)
@@ -46,6 +48,9 @@ fn run() -> Result<(), &'static str> {
     );
     let mut backend = adapters::launcher::BackendProcess::start(&runtime, background)?;
     let tray_ready = app.default_window_icon().is_some() && tray::install(app.handle()).is_ok();
+    if !tray_ready {
+        diagnostics::host("tray.install", "TRAY_UNAVAILABLE");
+    }
     let [window] = app.config().app.windows.as_slice() else {
         return Err("HOST_CONFIGURATION_REJECTED");
     };
@@ -83,7 +88,7 @@ fn main() -> ExitCode {
             if !cfg!(debug_assertions) {
                 adapters::launcher::alert();
             }
-            eprintln!("{code}");
+            diagnostics::host("desktop.start", code);
             ExitCode::FAILURE
         }
     }

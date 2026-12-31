@@ -1,6 +1,9 @@
 package app.lifepilot.adapters.ai;
 
+import app.lifepilot.diagnostics.Diagnostics;
+import app.lifepilot.domain.goal.GoalSpec.*;
 import app.lifepilot.domain.plan.InterpretedNote;
+import app.lifepilot.ports.goal.GoalGateway;
 import app.lifepilot.ports.plan.TimeInterpretationGateway;
 import app.lifepilot.ports.task.DraftModel;
 import java.net.URI;
@@ -15,7 +18,7 @@ import tools.jackson.databind.ObjectMapper;
 /** Fixed loopback companion. Never send the desktop session, login or activity data. */
 @Component
 @Profile("desktop")
-public class LocalDraftModel implements DraftModel, TimeInterpretationGateway {
+public class LocalDraftModel implements DraftModel, TimeInterpretationGateway, GoalGateway {
     private final ObjectMapper json;
     private final HttpClient client = HttpClient.newBuilder()
             .proxy(HttpClient.Builder.NO_PROXY)
@@ -26,14 +29,27 @@ public class LocalDraftModel implements DraftModel, TimeInterpretationGateway {
         this.json = json;
     }
 
+    @Override
+    public Optional<Advice> suggest(String note) {
+        return request("goals", Map.of("text", note), Advice.class, 16384);
+    }
+
+    @Override
+    public Optional<Route> expand(String note, Choice choice) {
+        return request("goals/route", Map.of("text", note, "choice", choice), Route.class, 16384);
+    }
+
     record Output(List<String> titles) {}
 
     /** Share the authenticated loopback transport with title generation. */
-    private <T> Optional<T> request(String path, Map<String, String> body, Class<T> type, int maxBytes) {
+    private <T> Optional<T> request(String path, Map<String, ?> body, Class<T> type, int maxBytes) {
+        String operation = "ai." + path.replace('/', '.');
         try {
-            var token = Files.readString(Path.of(System.getenv("LOCALAPPDATA"), "LifePilot", "task-ai.token"))
+            var base = System.getenv("LOCALAPPDATA");
+            if (base == null || base.isBlank()) return unavailable(operation, "AI_NOT_CONFIGURED");
+            var token = Files.readString(Path.of(base, "LifePilot", "task-ai.token"))
                     .strip();
-            if (!token.matches("[a-fA-F0-9]{64}")) return Optional.empty();
+            if (!token.matches("[a-fA-F0-9]{64}")) return unavailable(operation, "AI_CONFIGURATION");
             var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:18082/internal/v1/" + path))
                     .timeout(Duration.ofSeconds(32))
                     .header("Authorization", "Bearer " + token)
@@ -41,13 +57,26 @@ public class LocalDraftModel implements DraftModel, TimeInterpretationGateway {
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
                     .build();
             var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
-            if (response.statusCode() != 200 || response.body().length > maxBytes) return Optional.empty();
-            return Optional.ofNullable(json.readValue(response.body(), type));
+            if (response.statusCode() != 200) return unavailable(operation, "AI_HTTP_" + response.statusCode());
+            if (response.body().length > maxBytes) return unavailable(operation, "AI_RESPONSE_LIMIT");
+            var value = json.readValue(response.body(), type);
+            return value == null ? unavailable(operation, "AI_INVALID_OUTPUT") : Optional.of(value);
+        } catch (NoSuchFileException missing) {
+            return unavailable(operation, "AI_NOT_CONFIGURED");
+        } catch (HttpTimeoutException timeout) {
+            return unavailable(operation, "AI_TIMEOUT");
+        } catch (java.io.IOException failure) {
+            return unavailable(operation, "AI_IO_FAILED");
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-        } catch (Exception unavailable) {
-            // Do not log prompts, tokens or provider responses.
+            return Optional.empty();
+        } catch (RuntimeException invalid) {
+            return unavailable(operation, "AI_INVALID_OUTPUT");
         }
+    }
+
+    private static <T> Optional<T> unavailable(String operation, String reason) {
+        Diagnostics.warning(operation, reason);
         return Optional.empty();
     }
 

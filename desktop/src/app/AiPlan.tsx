@@ -10,6 +10,8 @@ import { useLanguage } from "../shared/language";
 import "./ai-plan.css";
 
 type Props = {
+  note?: string | undefined;
+  consumed?: () => void;
   day: string;
   revision: number;
   zone: string;
@@ -162,7 +164,16 @@ function ReviewItem({
 }
 
 /** Edits invalidate the visible offer immediately. Only a fresh server review can enable confirmation. */
-export function AiPlan({ day, revision, zone, disabled, expired, done }: Props) {
+export function AiPlan({
+  note,
+  consumed,
+  day,
+  revision,
+  zone,
+  disabled,
+  expired,
+  done,
+}: Props) {
   const { text: l } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
   const flight = useRef<PlanPreviewService | null>(null);
@@ -176,6 +187,12 @@ export function AiPlan({ day, revision, zone, disabled, expired, done }: Props) 
   const [dirty, setDirty] = useState(false);
   const [checked, setChecked] = useState(false);
   const [error, setError] = useState("");
+  useEffect(() => {
+    if (!note || disabled || !dialog.current || dialog.current.open) return;
+    setText(note);
+    dialog.current.showModal();
+    consumed?.();
+  }, [note, disabled, consumed]);
   const count =
     (view?.rows.filter((r) => r.order > 0).length ?? 0) + (view?.goal ? 1 : 0);
   const busy = phase !== "idle";

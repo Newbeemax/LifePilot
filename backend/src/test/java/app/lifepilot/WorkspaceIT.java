@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import app.lifepilot.application.goal.*;
 import app.lifepilot.application.plan.*;
 import app.lifepilot.application.plan.AiPlanSession.Command;
 import app.lifepilot.application.plan.AiPlanUseCase.*;
 import app.lifepilot.application.task.TaskUseCase;
 import app.lifepilot.application.workspace.WorkspaceUseCase;
+import app.lifepilot.domain.goal.GoalSpec;
 import app.lifepilot.domain.workspace.VerifiedAccount;
 import app.lifepilot.domain.workspace.Workspace;
 import java.nio.file.Path;
@@ -57,6 +59,47 @@ import org.testcontainers.mysql.MySQLContainer;
 @ActiveProfiles("test")
 @ExtendWith(OutputCaptureExtension.class)
 class WorkspaceIT {
+    @Autowired
+    GoalCommitService goalStore;
+
+    @Test
+    void goalReviewIsReadOnlyAndBindsExistingStepsByDay() {
+        workspaces.open(OWNER, UTC);
+        var actor = new TaskUseCase.Actor(OWNER);
+        var draft = new GoalSpec.Draft(
+                "actions",
+                "Learn",
+                "Try",
+                List.of(new GoalSpec.Step("Check", "A", 20), new GoalSpec.Step("Compare", "B", 25)),
+                List.of(
+                        new GoalSpec.Hours("2026-12-02", "09:00", "09:30"),
+                        new GoalSpec.Hours("2026-12-03", "09:00", "09:30")));
+        var offer = goalStore.review(actor, null, draft);
+        assertThat(offer.slots()).extracting(GoalSpec.Slot::day).containsExactly("2026-12-02", "2026-12-03");
+        assertThat(goalStore.catalog(actor, null)).isEmpty();
+        var saved = goalStore.save(actor, offer);
+        var summary = goalStore.catalog(actor, null).getFirst();
+        assertThat(summary.actions()).isEqualTo(2);
+        assertThat(summary.id()).isEqualTo(saved.goalId());
+        assertThat(summary.stageId()).isEqualTo(saved.stageId());
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM task WHERE goal_id IS NOT NULL AND parent_id IS NULL", Integer.class))
+                .isOne();
+        var day = LocalDate.parse("2026-12-02");
+        goalStore.confirmDay(actor, offer, saved, day);
+        assertThatThrownBy(() -> goalStore.confirmDay(actor, offer, saved, day))
+                .isInstanceOf(PlanUseCase.StalePlan.class);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM plan_item", Integer.class))
+                .isOne();
+        assertThat(draftTasks.list(actor, null).items()).hasSize(3);
+        var stale = goalStore.review(actor, Long.valueOf(saved.goalId()), draft);
+        assertThat(stale.slots()).hasSize(1);
+        assertThat(stale.gap()).isEqualTo(5);
+        draftTasks.transition(actor, Long.parseLong(saved.ids().getLast()), "pending", "active", null);
+        assertThatThrownBy(() -> goalStore.confirmDay(actor, offer, saved, day.plusDays(1)))
+                .isInstanceOf(PlanUseCase.StalePlan.class);
+    }
+
     @Autowired
     TaskUseCase draftTasks;
 

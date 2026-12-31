@@ -6,6 +6,7 @@ import { TaskWorkspace } from "../features/tasks/TaskWorkspace";
 import { PlanWorkspace } from "../features/plans/PlanWorkspace";
 import { tasks } from "../platform/tasks";
 import { AiPlan } from "./AiPlan";
+import { GoalPlanner } from "./goals/GoalPlanner";
 import { TaskDrafts } from "./TaskDrafts";
 import { Reminders } from "./Reminders";
 import { TaskApps, FocusPrompt } from "./TaskApps";
@@ -27,6 +28,8 @@ export function Workspace({
   const { t } = useLanguage();
   const [appTask, setAppTask] = useState<Task>();
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
+  const [seed, setSeed] = useState<string>();
+  const [forward, send] = useState<string>();
   const [planning, setPlanning] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [catalogVersion, setCatalogVersion] = useState(0);
@@ -97,7 +100,35 @@ export function Workspace({
       <div hidden={planning}>
         <TaskWorkspace
           drafts={(saved, disabled) => (
-            <TaskDrafts disabled={disabled} saved={saved} expired={onSessionExpired} />
+            <>
+              <TaskDrafts
+                disabled={disabled}
+                saved={saved}
+                expired={onSessionExpired}
+                openGoal={setSeed}
+              />
+              <button
+                className="draft-launch gg-launch"
+                disabled={disabled}
+                onClick={() => setSeed("")}
+              >
+                {t("目标建议")}
+              </button>
+              {seed !== undefined && (
+                <GoalPlanner
+                  zone={zone}
+                  seed={seed}
+                  saved={saved}
+                  expired={onSessionExpired}
+                  close={() => setSeed(undefined)}
+                  handoff={(note) => {
+                    send(note);
+                    setSeed(undefined);
+                    setPlanning(true);
+                  }}
+                />
+              )}
+            </>
           )}
           planSteps={planSteps}
           catalogVersion={catalogVersion}
@@ -118,6 +149,8 @@ export function Workspace({
             chooseGoal={chooseGoal}
             smartPlan={(day, revision, disabled, done) => (
               <AiPlan
+                note={forward}
+                consumed={() => send(undefined)}
                 day={day}
                 zone={zone}
                 revision={revision}

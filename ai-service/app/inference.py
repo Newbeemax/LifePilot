@@ -1,11 +1,14 @@
 """Provider-neutral boundary. No provider, model or HTTP route is enabled."""
 
 import asyncio
+import logging
 from enum import StrEnum
 from math import isfinite
 from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, ValidationError
+
+logger = logging.getLogger(__name__)
 
 
 class Payload(BaseModel):
@@ -42,20 +45,24 @@ async def invoke[Input: Payload, Output: Payload](
     if not isfinite(timeout_seconds) or timeout_seconds <= 0:
         raise ValueError("A finite positive timeout is required")
 
+    def failed(reason: ModelFailure) -> ModelFailure:
+        logger.warning("operation=%s code=%s", output.__name__, reason.value)
+        return reason
+
     deadline = asyncio.timeout(timeout_seconds)
     try:
         async with deadline:
             raw = await adapter.infer(request)
     except TimeoutError:
-        return ModelFailure.TIMEOUT
+        return failed(ModelFailure.TIMEOUT)
     except Exception:
-        return ModelFailure.UNAVAILABLE
+        return failed(ModelFailure.UNAVAILABLE)
 
     if deadline.expired():
-        return ModelFailure.TIMEOUT
+        return failed(ModelFailure.TIMEOUT)
     if not isinstance(raw, dict):
-        return ModelFailure.INVALID_OUTPUT
+        return failed(ModelFailure.INVALID_OUTPUT)
     try:
         return output.model_validate(raw, strict=True, extra="forbid")
     except ValidationError:
-        return ModelFailure.INVALID_OUTPUT
+        return failed(ModelFailure.INVALID_OUTPUT)

@@ -1,7 +1,8 @@
 package app.lifepilot.api.activity;
 
+import app.lifepilot.api.SessionAccess;
 import app.lifepilot.application.activity.ActivityUseCase;
-import app.lifepilot.application.task.TaskUseCase;
+import app.lifepilot.diagnostics.Diagnostics;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -39,7 +40,8 @@ public class ActivityController {
     @PostMapping("/api/v1/activity")
     public ActivityUseCase.View handle(HttpServletRequest request, @Valid @RequestBody Request body) {
         var session = request.getSession(false);
-        var actor = TaskUseCase.Actor.require(session == null ? null : session.getAttribute("verifiedAccount"));
+        Diagnostics.action(body.action());
+        var actor = SessionAccess.actor(session);
         // The cookie ID may rotate on every request. The login lifetime stays fixed.
         return activity.handle(
                 actor,

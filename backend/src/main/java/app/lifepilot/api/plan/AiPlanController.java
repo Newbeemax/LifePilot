@@ -1,7 +1,9 @@
 package app.lifepilot.api.plan;
 
+import app.lifepilot.api.SessionAccess;
 import app.lifepilot.application.plan.*;
 import app.lifepilot.application.task.TaskUseCase;
+import app.lifepilot.diagnostics.Diagnostics;
 import jakarta.servlet.http.*;
 import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.*;
@@ -24,15 +26,11 @@ public class AiPlanController {
     @PostMapping("/api/v1/plan-previews")
     public PlanReview preview(HttpServletRequest http, @RequestBody AiPlanSession.Command cmd) {
         var session = http.getSession(false);
-        var actor = TaskUseCase.Actor.require(session == null ? null : session.getAttribute("verifiedAccount"));
+        Diagnostics.action(cmd.action());
+        var actor = SessionAccess.actor(session);
         tasks.checkAccess(actor);
-        return state(session, actor).handle(actor, cmd);
-    }
-
-    private synchronized AiPlanSession state(HttpSession session, TaskUseCase.Actor actor) {
-        if (session.getAttribute(KEY) instanceof AiPlanSession existing) return existing;
-        var created = new AiPlanSession(plans, interpreter, actor);
-        session.setAttribute(KEY, created);
-        return created;
+        return SessionAccess.preview(
+                        session, KEY, AiPlanSession.class, () -> new AiPlanSession(plans, interpreter, actor))
+                .handle(actor, cmd);
     }
 }
