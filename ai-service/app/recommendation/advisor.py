@@ -11,6 +11,7 @@ from app.inference import ModelAdapter, ModelFailure, Payload, invoke
 from app.qwen import LocalQwen
 from app.recommendation.library import Library
 from app.recommendation.policy import Context, Intent, budget
+from app.recommendation.target import FitCheck
 from app.recommendation.templates import TEMPLATES, Trial
 
 Phrase = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
@@ -76,6 +77,17 @@ class LocalAdvisor:
             "of success. Never contradict the user's "
             "constraints. Maximum 10 words per field. " + TEMPLATES[ctx.domain].guide
         )
+        if ctx.outcome == "build":
+            instructions += (
+                " The user is the developer. Name the intended "
+                "product. Focus on one specific"
+                " feature with a sample input and visible "
+                "response. Never suggest using another app."
+            )
+        elif ctx.outcome == "use":
+            instructions += (
+                " Use the existing tool as an end user. Never propose developing it."
+            )
         if ctx.domain == "career" and ctx.intent == "explore":
             instructions += " Use two specific job titles. Focus on a typical duty for each."
         if "oral" in ctx.flags:
@@ -95,6 +107,7 @@ class LocalAdvisor:
             "language": language,
             "intent": ctx.intent or "decide",
             "experience": ctx.level,
+            "outcome": ctx.outcome,
             "constraints": sorted(ctx.flags),
         }
         return await self.client.chat(
@@ -123,7 +136,10 @@ class Guard:
         r"text file)\b",
         "offline": r"上传|联网搜索|网盘|在线服务|云端同步|在线平台|"
         r"\b(?:upload|dropbox|google drive|cloud sync|"
-        r"online service)\b",
+        r"online service|web search|external api|"
+        r"public api|online database)\b|调用外部|在线查找",
+        "no-purchase": r"购买|付费|下单|\b(?:buy|order online|purchase|"
+        r"subscribe|paid plan)\b",
         "no-video": r"观看|看视频|视频教程|youtube|watch a video|video tutorial",
         "read-only": r"删除原|改名|重命名|移动原|覆盖原|"
         r"\b(?:delete|rename|move|overwrite)\b",
@@ -179,6 +195,12 @@ class Advisor:
                 if ctx.chinese
                 else "Check availability before choosing a step."
             )
+        elif reason == "check-purpose":
+            prompt = (
+                "请确认想开发一个工具，还是使用已有工具。"
+                if ctx.chinese
+                else "Do you want to develop a tool or use an existing one?"
+            )
         return Advice("review", ctx.intent, reason=reason, fallback=prompt)
 
     async def suggest(self, note: str) -> Advice:
@@ -214,9 +236,16 @@ class Advisor:
             return self._manual(ctx, "count")
         if len({d.name.casefold() for d in items}) != len(items):
             return self._manual(ctx, "duplicate")
+        if (
+            len(items) > 1
+            and len({d.focus.strip().casefold().strip("。.!") for d in items}) == 1
+        ):
+            return self._manual(ctx, "duplicate-focus")
         options = []
         for index, d in enumerate(items):
             problem = Guard.check(ctx, d)
+            if not problem and not starters:
+                problem = FitCheck.reason(ctx.outcome, " ".join((d.name, d.why, d.focus)))
             if problem:
                 return self._manual(ctx, problem)
             # Keep a single explicit model duration only if it fits the local trial.

@@ -110,7 +110,7 @@ def test_oral_action_and_evidence_are_paired() -> None:
         ("I want to build a prototype", "project"),
         ("I want a new career", "career"),
         ("I want a daily habit", "habit"),
-        ("整理房间", "general"),
+        ("整理思路", "general"),
     ],
 )
 def test_domain_templates(note: str, domain: str) -> None:
@@ -189,8 +189,8 @@ def test_specific_starter_without_inference(note: str, word: str) -> None:
 def test_open_ended_project_still_needs_choices() -> None:
     advice = run(
         "I want an app but I'm unsure which",
-        direction("One"),
-        direction("Two"),
+        direction("One", "Track time"),
+        direction("Two", "Search notes"),
         intent="explore",
     )
     assert advice.source == "model" and len(advice.options) == 2

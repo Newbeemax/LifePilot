@@ -1,25 +1,11 @@
 """Trusted starter paths for explicit goals. Never copy free input into a trial."""
 
 import re
-from dataclasses import dataclass
 
+from app.recommendation.exercises import Exercises
 from app.recommendation.policy import Context
-from app.recommendation.templates import Pair, Trial
-
-
-@dataclass(frozen=True)
-class Starter:
-    title: Pair
-    benefit: Pair
-    focus: Pair
-    # Optional worked exercise for paths that have a known, checkable example.
-    exercise: tuple[Pair, Pair, Pair] | None = None
-
-    def exercise_trial(self, i: int, minutes: int) -> Trial:
-        if not self.exercise:
-            raise ValueError("No exercise for this path")
-        action, check, next_step = self.exercise
-        return Trial(action[i], check[i], minutes, (self.title[i], next_step[i]))
+from app.recommendation.starter import Starter
+from app.recommendation.templates import Pair
 
 
 class Library:
@@ -28,6 +14,9 @@ class Library:
     @staticmethod
     def paths(ctx: Context) -> tuple[Starter, ...]:
         """Offer contrasting applications only for a bare programming language goal."""
+        matched = Exercises.match(ctx)
+        if matched:
+            return matched
         single = Library.select(ctx)
         if single:
             return (single,)
@@ -107,7 +96,10 @@ class Library:
                     ("用实际经历说明你能做什么。", "Connect a real contribution to the role."),
                     ("我的职责和一次具体贡献", "my role and one specific contribution"),
                 )
-            if has(r"点餐|餐厅|预约|电话|旅行|order|restaurant|appoint|phone|travel"):
+            if has(
+                r"点餐|餐厅|预约|电话|旅行|问路|order|"
+                r"restaurant|appoint|phone|travel|directions"
+            ):
                 return Starter(
                     ("情景对话", "Practise a request"),
                     (
@@ -135,7 +127,7 @@ class Library:
             if "read-only" in ctx.flags:
                 return None
             if has(r"应用|软件|工具|\bapp\b|\btool\b|tracker|application"):
-                if has(r"搜索|查询|search|look ?up"):
+                if has(r"搜索|查询|查找|检索|search|look ?up|find"):
                     return Starter(
                         ("搜索流程", "Prototype a search"),
                         (
@@ -171,6 +163,9 @@ class Library:
                             "saving a fictional entry and finding it in the local list",
                         ),
                     )
+                # Unrecognised products need a product-specific example from the model.
+                if ctx.outcome == "build" and "offline" not in ctx.flags:
+                    return None
                 return Starter(
                     ("核心交互原型", "Prototype the main interaction"),
                     (

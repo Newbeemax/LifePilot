@@ -6,6 +6,7 @@ from typing import Literal
 
 from app.planning.duration import lengths
 from app.planning.signals import detect
+from app.recommendation.target import Target, target
 
 Domain = Literal["learning", "career", "project", "habit", "general"]
 Intent = Literal["event", "task", "goal", "explore"]
@@ -77,6 +78,7 @@ class Context:
     cap: int | None
     flags: frozenset[str]
     review: str | None
+    outcome: Target
 
     @classmethod
     def parse(cls, note: str) -> "Context":
@@ -89,7 +91,14 @@ class Context:
             return re.search(pattern, text) is not None
 
         domain: Domain = "general"
-        if has(r"习惯|每天坚持|养成|habit|routine"):
+        outcome = target(text)
+        if outcome == "build":
+            domain = "project"
+        elif outcome in ("use", "space"):
+            domain = "general"
+        elif outcome == "portfolio":
+            domain = "career"
+        elif outcome == "resume" or has(r"习惯|每天坚持|养成|habit|routine"):
             domain = "habit"
         elif has(
             r"职业|简历|工作机会|找工作|求职|应聘|转行|换工作|"
@@ -97,6 +106,12 @@ class Context:
             r"\bcv\b|\binterviews?\b|my resume"
         ):
             domain = "career"
+        elif has(
+            r"想练|练习|学习|复习|提升|提高|"
+            r"\b(?:learn|practi[cs]e|improve|refresh)\b"
+        ) and has(r"接口设计|后端|数据库|表格|backend|api design|sql\b|tabular|spreadsheet"):
+            # A missing project or dataset in the note is not a request to create software.
+            domain = "learning"
         elif has(
             r"项目|做个|工具|开发|脚本|软件|应用|"
             r"project|build|app\b|tool\b|script\b|organis(?:er|"
@@ -121,7 +136,12 @@ class Context:
                 (
                     "offline",
                     r"离线|本地|不联网|不接云|offline|no internet|local[ -]only|"
-                    r"no cloud",
+                    r"no cloud|no external services|不想用外部服务|不用外部服务",
+                ),
+                (
+                    "no-purchase",
+                    r"不买|不购买|零预算|不花钱|"
+                    r"without buying|no purchases?|no budget",
                 ),
                 ("no-video", r"不看视频|不用视频|no videos?|without videos?|avoid videos?"),
                 (
@@ -152,14 +172,22 @@ class Context:
                 intent = "task"
         elif ambiguous:
             review = "check-duration"
-        elif has(_OPEN):
-            intent = "explore"
         elif has(r"^(?:请)?(?:写完|提交|发送|finish |submit |send )"):
             intent = "task"
+        elif outcome == "conflict":
+            review = "check-purpose"
+        elif has(_OPEN):
+            intent = "explore"
+        elif outcome in ("use", "space", "resume", "portfolio"):
+            intent = "goal"
+        elif outcome == "build":
+            intent = "goal"
         elif re.fullmatch(
             _TOPIC, re.split(r"[,，。!?！？;；]", text)[0].split(". ")[0].rstrip(".")
         ):
             intent = "goal" if has(r"面试|水平|能力|improve|for |practi[cs]e") else "explore"
         elif has(_PURPOSE):
             intent = "goal"
-        return cls(note, has(r"[\u4e00-\u9fff]"), domain, intent, level, cap, flags, review)
+        return cls(
+            note, has(r"[\u4e00-\u9fff]"), domain, intent, level, cap, flags, review, outcome
+        )

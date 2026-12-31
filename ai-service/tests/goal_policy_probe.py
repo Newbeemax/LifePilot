@@ -53,6 +53,7 @@ async def main() -> None:
             "id": case.key,
             "elapsed": round(perf_counter() - start, 3),
             "domain": ctx.domain,
+            "outcome": ctx.outcome,
             "level": ctx.level,
             "cap": ctx.cap,
             "flags": sorted(ctx.flags),
