@@ -1,0 +1,149 @@
+"""One paired micro-action and observable check per direction. No generated commands."""
+
+from dataclasses import dataclass
+
+from app.recommendation.policy import Context, Domain
+
+Pair = tuple[str, str]
+
+
+@dataclass(frozen=True)
+class Trial:
+    task: str
+    evidence: str
+    minutes: int
+    stages: tuple[str, str]
+
+
+@dataclass(frozen=True)
+class Template:
+    guide: str
+    action: Pair
+    evidence: Pair
+    next_stage: Pair
+
+    def trial(self, ctx: Context, name: str, focus: str) -> Trial:
+        index = 0 if ctx.chinese else 1
+        action = self.action
+        evidence = self.evidence
+        next_stage = self.next_stage
+        if ctx.domain == "career" and ctx.intent == "explore":
+            action = (
+                "想象做一次“{focus}”，写出一个感兴趣的环节和一个疑问。",
+                "Imagine trying “{focus}”. Note one appealing part and one question.",
+            )
+            evidence = (
+                "可指出一点吸引力和一个待核实的问题。",
+                "Check for one attraction and one question to investigate.",
+            )
+            next_stage = (
+                "用一则岗位说明核对疑问",
+                "Check the question against a job description",
+            )
+        if ctx.domain == "learning" and ctx.level == "beginner":
+            action = (
+                "围绕“{focus}”，列一个生活中的例子和一个想弄清的问题。",
+                "For “{focus}”, name an everyday example and one question about it.",
+            )
+            evidence = (
+                "有一个具体例子和一个问题。",
+                "Check for a concrete example and a question.",
+            )
+        if "oral" in ctx.flags:
+            action = (
+                "围绕“{focus}”用目标语言口述两句，第二句给一个具体例子。",
+                "Speak two sentences about “{focus}” in the "
+                "target language. Give an example in the second.",
+            )
+            evidence = (
+                "不看稿再说一次，能听到一个要点和一个例子。",
+                "Repeat aloud without notes. Listen for one point and one supporting example.",
+            )
+            next_stage = ("换个场景再口述一次", "Repeat aloud in another situation")
+        if "read-only" in ctx.flags and "oral" not in ctx.flags:
+            action = (
+                "围绕“{focus}”手绘一组模拟输入及预期分类，只用假数据。",
+                "Sketch one mock input and its expected grouping "
+                "for “{focus}”. Use made-up data only.",
+            )
+            evidence = (
+                "草图上有一条示例和对应分组，原件未被改动。",
+                "The sketch pairs one sample with its group. Originals are untouched.",
+            )
+            next_stage = ("在模拟数据上核对分组规则", "Check grouping on mock data")
+        # The requested cap bounds the first trial only, never the whole roadmap.
+        minutes = min(ctx.cap or 10, 5 if "low-energy" in ctx.flags else 10)
+        return Trial(
+            action[index].format(focus=focus),
+            evidence[index],
+            minutes,
+            (name, next_stage[index]),
+        )
+
+
+TEMPLATES: dict[Domain, Template] = {
+    "learning": Template(
+        "Offer hands-on skill paths. Focus on one tiny concept or scenario.",
+        (
+            "用自己的话解释“{focus}”，并举一个例子。",
+            "Explain “{focus}” in your own words and give one example.",
+        ),
+        (
+            "能给出一句解释和一个与之对应的例子。",
+            "Check for one clear explanation and one matching example.",
+        ),
+        ("独立解决一道同类练习", "Solve a related exercise independently"),
+    ),
+    "career": Template(
+        "Suggest specific roles when exploring. For job "
+        "preparation focus on a concrete workplace skill.",
+        (
+            "围绕“{focus}”，用两句写下自己实际做过的事和结果。不编造数据。",
+            "For “{focus}”, write two lines about a real "
+            "action you took and its result. Use only facts.",
+        ),
+        (
+            "两句分别说明个人行动与可核实的结果。",
+            "Identify your own contribution in one line and a verifiable outcome in the other.",
+        ),
+        ("对照目标岗位改进一个真实案例", "Refine one real example against a target role"),
+    ),
+    "project": Template(
+        "Suggest small products. Focus on a single user operation, never installation.",
+        (
+            "为“{focus}”画一张纸面草图，标出一次用户操作和预期结果。",
+            "Sketch “{focus}” on paper. Label one user action and its expected result.",
+        ),
+        (
+            "草图能指出操作入口与操作后的变化。",
+            "The sketch shows the control and what changes after using it.",
+        ),
+        ("验证一个可运行的最小功能", "Verify one working feature"),
+    ),
+    "habit": Template(
+        "Choose an activity the person can do "
+        "immediately, without setup. Focus is a short "
+        "verb phrase.",
+        (
+            "现在尝试“{focus}”，做一小次就可以停下。",
+            "Try this once now — {focus}. Stop after one short attempt.",
+        ),
+        (
+            "结束时能说出刚做的具体动作和停下的位置。",
+            "Name what you did and the point where you stopped.",
+        ),
+        ("选择下一次容易坚持的时机", "Choose a cue for the next attempt"),
+    ),
+    "general": Template(
+        "Make the focus one small concrete example of the user's intended change.",
+        (
+            "以“{focus}”为例，列出当前状况和希望看到的一个变化。",
+            "For “{focus}”, list the current situation and one desired change.",
+        ),
+        (
+            "能指出一组可观察的前后差异。",
+            "Check that the two descriptions show one observable difference.",
+        ),
+        ("试行一次并对比结果", "Try one change and compare the result"),
+    ),
+}

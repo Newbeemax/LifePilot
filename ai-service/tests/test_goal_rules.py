@@ -1,0 +1,136 @@
+"""Offline regressions for the preview gate. These tests never start Ollama."""
+
+import asyncio
+from unittest.mock import AsyncMock
+
+import pytest
+
+from app.qwen import LocalQwen
+from app.recommendation.advisor import Advice, Advisor, LocalAdvisor, Query
+from app.recommendation.policy import Context
+
+
+def direction(name: str = "First path", focus: str = "An example") -> dict[str, str]:
+    return {"name": name, "focus": focus, "why": "Try an observable result."}
+
+
+def run(note: str, *choices: dict[str, str], intent: str = "goal") -> Advice:
+    provider = AsyncMock()
+    provider.infer.return_value = {"intent": intent, "directions": list(choices)}
+    return asyncio.run(Advisor(provider).suggest(note))
+
+
+@pytest.mark.parametrize(
+    ("note", "expected"),
+    [
+        ("明天下午三点开会", "event"),
+        ("Study at 7 pm tomorrow for an hour", "event"),
+        ("快递单周五前提交", "task"),
+        ("Send a draft by 4 pm", "task"),
+        ("我想学 Java", "explore"),
+        ("I want to learn drawing.", "explore"),
+        ("我想练英文口语", "goal"),
+        ("I want to improve public speaking", "goal"),
+    ],
+)
+def test_rules(note: str, expected: str) -> None:
+    assert Context.parse(note).intent == expected
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Maybe meet at 8 pm",
+        "明天三点可能开会",
+        "今晚不在六点开会",
+        "I want to learn in two sessions of 30 minutes and 15 minutes",
+        "Try reading for 0 minutes",
+    ],
+)
+def test_ambiguous_constraints_are_not_model_prompts(note: str) -> None:
+    provider = AsyncMock()
+    reply = asyncio.run(Advisor(provider).suggest(note))
+    assert reply.status == "review" and reply.fallback and not reply.options
+    provider.infer.assert_not_called()
+
+
+def test_bypass_events_without_any_provider() -> None:
+    result = asyncio.run(Advisor(None).suggest("Meet Sam from 3 to 4 pm"))
+    assert result.status == "routed" and result.intent == "event"
+    assert not result.options
+
+
+@pytest.mark.parametrize(
+    ("note", "bad"),
+    [
+        ("只练口语，今天 5 分钟", "默写单词"),
+        ("Speaking only", "Write an essay"),
+        ("Improve storage offline", "Upload the file"),
+        ("Improve my fitness, no videos", "Watch a video"),
+        ("Build a file tool, protect originals", "Overwrite the file"),
+        ("Improve backend, skip basics", "Basic syntax"),
+        ("Build a prototype", "https://example.org"),
+        ("Start learning", "pip install sample"),
+    ],
+)
+def test_contradiction_blocks_whole_preview(note: str, bad: str) -> None:
+    result = run(note, direction(focus=bad))
+    assert result.status == "review" and result.fallback and not result.options
+
+
+def test_local_provider_error_and_cancel() -> None:
+    mock = AsyncMock()
+    for error in [TimeoutError(), OSError()]:
+        mock.infer.side_effect = error
+        result = asyncio.run(Advisor(mock).suggest("I want to learn music"))
+        assert result.status == "review" and result.reason.startswith("MODEL_")
+    mock.infer.side_effect = asyncio.CancelledError()
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(Advisor(mock).suggest("Learn music"))
+
+
+def test_hallucinated_fields_and_duplicate_options() -> None:
+    assert run("Learn music", direction(), direction(), intent="explore").reason == "duplicate"
+    assert run("Learn music", direction(), intent="explore").reason == "count"
+    result = run("Improve sight reading", dict(direction(), code="untrusted"))
+    assert result.status == "review" and result.reason == "MODEL_INVALID_OUTPUT"
+
+
+def test_oral_action_and_evidence_are_paired() -> None:
+    result = run("只练口语，先试两分钟", direction(focus="周末的计划"))
+    trial = result.options[0].trial
+    assert trial.minutes == 2 and "口述" in trial.task and "听到" in trial.evidence
+    assert "周末的计划" in trial.task
+
+
+@pytest.mark.parametrize(
+    ("note", "domain"),
+    [
+        ("I want to improve French", "learning"),
+        ("I want to build a tool", "project"),
+        ("I want a new career", "career"),
+        ("I want a daily habit", "habit"),
+        ("整理房间", "general"),
+    ],
+)
+def test_domain_templates(note: str, domain: str) -> None:
+    assert Context.parse(note).domain == domain
+    trial = run(note, direction()).options[0].trial
+    assert trial.evidence and "An example" in trial.task and len(trial.stages) == 2
+
+
+def test_model_sees_no_held_out_expectations() -> None:
+    client = AsyncMock(spec=LocalQwen)
+    asyncio.run(LocalAdvisor(client).infer(Query(note="I want to learn music.")))
+    request = client.chat.call_args.args[0]
+    assert request["format"]["properties"]["directions"]["maxItems"] == 2
+    assert "expected" not in request["messages"][1]["content"]
+    assert "schema" not in request["messages"][1]["content"]
+
+
+def test_length_and_experience() -> None:
+    with pytest.raises(ValueError):
+        Context.parse("😀" * 501)
+    assert Context.parse("零基础想学做饭").level == "beginner"
+    assert Context.parse("I know C++").level == "experienced"
+    assert Context.parse("I want a five-minute trial").cap == 5
