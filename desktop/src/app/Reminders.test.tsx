@@ -78,3 +78,19 @@ it("uses one native clock and only requests display from the companion setting",
   window.dispatchEvent(new Event("lp-reminder-poll"));
   expect(call).toHaveBeenCalledTimes(2);
 });
+
+it("exposes companion settings to the keyboard and supports Escape without sending feedback", async () => {
+  vi.spyOn(ipc, "inDesktop").mockReturnValue(true);
+  const { call } = show();
+  await screen.findByText("In 10 min");
+  const bell = screen.getByRole("button", { name: "Reminder settings" });
+  bell.focus();
+  fireEvent.click(bell);
+  const companion = screen.getByRole("button", { name: "Show desktop companion" });
+  companion.focus();
+  expect(companion).toHaveFocus();
+  fireEvent.keyDown(companion, { key: "Escape" });
+  expect(bell).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("Show desktop companion")).toBeNull();
+  expect(call.mock.calls).toEqual([["poll"]]);
+});

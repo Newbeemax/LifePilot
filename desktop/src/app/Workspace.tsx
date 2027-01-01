@@ -51,6 +51,9 @@ export function Workspace({
       setCatalogVersion((n) => n + 1);
       setRevision((n) => n + 1);
     }
+    function viewTasks() {
+      if (!document.querySelector("dialog[open]")) setPlanning(false);
+    }
     function viewPlan() {
       if (document.querySelector("dialog[open]")) return;
       // Due slots belong to the local day. Never replace an unsaved planning draft.
@@ -63,9 +66,11 @@ export function Workspace({
       }
       setPlanning(true);
     }
+    window.addEventListener("lp-companion-tasks", viewTasks);
     window.addEventListener("lp-companion-change", sync);
     window.addEventListener("lp-companion-plan", viewPlan);
     return () => {
+      window.removeEventListener("lp-companion-tasks", viewTasks);
       window.removeEventListener("lp-companion-change", sync);
       window.removeEventListener("lp-companion-plan", viewPlan);
     };

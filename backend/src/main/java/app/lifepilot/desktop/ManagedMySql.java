@@ -54,6 +54,10 @@ final class ManagedMySql implements AutoCloseable {
                 "--bind-address=127.0.0.1",
                 "--port=" + PORT,
                 "--max-connections=20",
+                // The private, single-device instance does not use Performance Schema instrumentation.
+                "--performance-schema=OFF",
+                "--table-open-cache=256",
+                "--table-definition-cache=400",
                 "--innodb-buffer-pool-size=64M"));
         args.addAll(List.of(options));
         var process = new ProcessBuilder(args)

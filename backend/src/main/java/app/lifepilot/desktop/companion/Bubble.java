@@ -21,6 +21,7 @@ final class Bubble extends JPanel {
         top.setOpaque(false);
         var brand = new JLabel("  LifePilot   /   "
                 + switch (kind) {
+                    case "check" -> l("专注回访", "Focus check-in");
                     case "plan" -> l("日程提醒", "Scheduled task");
                     case "later" -> l("稍后提醒", "Follow-up");
                     case "suggestion" -> l("建议时段", "Suggested time");
@@ -35,6 +36,7 @@ final class Bubble extends JPanel {
         add(top, BorderLayout.NORTH);
         var question = new JLabel(
                 switch (kind) {
+                    case "check" -> l("想回到刚才的任务，还是先休息？", "Return to your task or take a break?");
                     case "plan" -> l("有一项安排到时间了，现在方便吗？", "Ready to start your planned task?");
                     case "later" -> l("刚才那件事，现在要继续吗？", "Ready to pick up where you left off?");
                     case "suggestion" -> l("现在有个空档，要试一小步吗？", "Have time for a small first step?");
@@ -50,6 +52,10 @@ final class Bubble extends JPanel {
             actions.add(button(l("打开工作台", "Open LifePilot"), "open", true));
             actions.add(button(still ? l("开启动画", "Animate") : l("静态模式", "Still mode"), "motion", false));
             actions.add(button(l("隐藏", "Hide"), "hide", false));
+        } else if (kind.equals("check")) {
+            actions.add(button(l("查看任务", "View task"), "task", true));
+            actions.add(button(l("我还在做", "Still working"), "correct", false));
+            actions.add(button(l("暂时不用", "Not now"), "dismiss", false));
         } else {
             boolean suggested = kind.equals("suggestion");
             actions.add(button(l("先做 5 分钟", "Try 5 min"), "smaller", true));
