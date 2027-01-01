@@ -62,7 +62,39 @@ class DesktopFixture:
         if process.wait(timeout=30) == 0:
             raise RuntimeError("Unsafe workspace accepted")
 
-    def verify(self, first, *, check_ai=False):
+    def verify_plan_connection(self):
+        """Offline only. A signed-out preview must not fall back or commit a task."""
+        def goal(action, **fields):
+            return self.call("POST", "/api/v1/goal-previews",
+                             {"id": str(uuid.uuid4()), "action": action, **fields})
+
+        if goal("gptPreference")["value"] != "local":
+            raise RuntimeError("Unexpected default provider")
+        goal("gptPreference", model="Standard")
+        if goal("gptPreference")["value"] != "Standard":
+            raise RuntimeError("Provider preference did not persist")
+        goal("gptPreference", model="local")
+        status = goal("gptStatus")
+        for _ in range(20):
+            if status["status"] != "connecting":
+                break
+            time.sleep(.25)
+            status = goal("gptStatus")
+        if status != dict(status="connection", connected=False, tokens=0, issue="", models=[]):
+            raise RuntimeError("Unexpected account state or extra fields")
+        i = str(uuid.uuid4())
+        result = goal("start", id=i, text="Learn Java", model="gpt-unknown", goalId="")
+        for _ in range(20):
+            if result["status"] != "pending":
+                break
+            time.sleep(.25)
+            result = goal("poll", id=i)
+        if result["status"] != "gptError" or result["source"] != "models":
+            raise RuntimeError("Expected unavailable model to fail closed")
+        goal("cancel", id=i)
+        print("Preference, disconnected account and rejected cloud preview verified", flush=True)
+
+    def verify(self, first, *, check_ai=False, check_plan=False):
         start = time.monotonic()
         process = self.launch()
         self.cookie = ""
@@ -81,6 +113,8 @@ class DesktopFixture:
             if (self.home / "bootstrap.sql").exists():
                 raise RuntimeError("Startup credentials left on disk")
             self.call("POST", "/api/v1/sessions", {"username": "fixture", "password": self.password})
+            if check_plan:
+                self.verify_plan_connection()
             if check_ai:
                 request_id = str(uuid.uuid4())
                 path = "/api/v1/drafts"

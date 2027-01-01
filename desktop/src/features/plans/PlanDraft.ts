@@ -3,13 +3,13 @@ import type { Task } from "../../shared/tasks";
 
 export const closed = (task?: Task) =>
   !task || task.state === "completed" || task.state === "cancelled";
-export function dayInZone(zone: string) {
+export function dayInZone(zone: string, now = new Date()) {
   return new Intl.DateTimeFormat("sv-SE", {
     timeZone: zone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(new Date());
+  }).format(now);
 }
 export function shiftDay(day: string, count: number) {
   const date = new Date(day + "T00:00:00Z");

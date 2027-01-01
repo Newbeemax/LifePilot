@@ -24,6 +24,31 @@ Type “I want to learn Java” in **Tasks → Goal planner**. With local AI ena
 
 You can also use LifePilot with AI turned off. Enter one task per line to plan your day and get reminders.
 
+## v0.1.14 local test build · ChatGPT goal planning
+
+The download above still points to v0.1.11 RC 1. These instructions apply to a locally built v0.1.14. Skip Docker and Qwen at the end of setup if you only need ChatGPT.
+
+1. Sign in to your local workspace. Open **Tasks → AI models → OpenAI · ChatGPT → Sign in with ChatGPT**. Review the app name and permissions in the system browser. Never enter a ChatGPT password or API key in LifePilot.
+2. Pick an available level or exact model and choose **Set as default**. Qwen is the initial default. **Test connection** refreshes the model list without inference.
+3. In **Goal planner**, try “Learn Java in 20 minutes a day”. Check the input and model before **Get suggestions**. Choose **Expand with ChatGPT** to draft concrete actions. Each step uses plan allowance. Regeneration uses another request. Review the editable steps and schedule before saving.
+4. Select **Disconnect** in AI models. If network revocation fails, check authorisation in ChatGPT settings. Sign in again on a new device.
+
+Only goal generation can use ChatGPT. Authentication and model discovery do not include goal content. Inference receives the submitted goal, constraints and, for expansion, the chosen direction. No calendar, database or activity history is uploaded. Task drafts, time extraction, scheduling and reminders keep their existing workflows. A failed cloud request never switches providers automatically. Cancelling a preview cannot undo usage already incurred.
+
+Expand “Prepare for PTE for two weeks starting tomorrow, 19:00–21:00 daily”. Check the 14 exercises and available hours. **Preview** shows dates, start and end times, activities and checks. **Confirm and schedule** saves the reviewed times together. For saved steps, use **Daily plan → Schedule across days** to set dates, durations and repetitions locally without another GPT request.
+
+Levels are LifePilot categories based on the available model catalog. Auto selects only Fast, Standard or Deep. The session counter covers reported completed responses only. Check ChatGPT for actual plan usage. [Official sign-in guide](https://developers.openai.com/siwc/quickstart)
+
+```mermaid
+flowchart LR
+ A[Goal and constraints] --> B{User selection}
+ B --> C[Local Qwen]
+ B --> D[ChatGPT plan]
+ C --> E[Validate and edit locally]
+ D --> E
+ E --> F[Schedule locally and confirm]
+```
+
 ## Try it on Windows
 
 Run the installer linked above. It includes Java 21 and MySQL 8.4. If WebView2 is missing, setup needs an internet connection. Local AI is optional and requires separate setup.
@@ -101,8 +126,8 @@ For an optional check-in, explicitly select a different executable. After using 
 
 Open **Tasks → Goal planner** and enter “I want to learn Java”. With the local AI extension running, choose **Get suggestions** to compare directions, first exercises and ways to check the result. **Enter manually** works without the model.
 
-- Save just the goal, try one standalone task, or save the current stage with up to eight actions. Each action title includes its check. The conversation, estimates and future stages stay in the preview.
-- Add available hours for today and the next six days if you want a schedule. Existing commitments stay in place. Actions that do not fit remain unscheduled. After saving, select **Confirm day** in date order. Closing the window keeps saved tasks and confirmed days.
+- Save just the goal, try one standalone task, or save the current stage with up to 14 actions. Each action title includes its check. The conversation, estimates and future stages stay in the preview.
+- Adjust available times over the next 28 days. Existing commitments stay in place. Unplaced actions remain unscheduled. Confirm all proposed dates at once or save actions first and confirm days separately.
 - Select **Continue a saved goal** to add another stage. Each stage is a parent task. Only its actions go on the calendar. You decide when work is complete.
 
 ### Goals and daily plans
@@ -134,7 +159,7 @@ flowchart LR
     AI --> Model["Ollama / Qwen3.5-4B"]
 ```
 
-**Goal planning.** The [goal panel](desktop/src/app/goals/GoalPlanner.tsx) sends only submitted text to the [local recommendation service](ai-service/app/recommendation/service.py). Actions are expanded after you choose a direction. The [preview session](backend/src/main/java/app/lifepilot/application/goal/GoalPreviewSession.java) lasts ten minutes and replaces the token on review. The [commit service](backend/src/main/java/app/lifepilot/application/goal/GoalCommitService.java) rechecks revisions, tasks and times for each day and reuses saved action IDs. The model has no plan write access.
+**Goal planning.** The [goal panel](desktop/src/app/goals/GoalPlanner.tsx) in local mode sends submitted text to the [local recommendation service](ai-service/app/recommendation/service.py). Actions are expanded after you choose a direction. The [preview session](backend/src/main/java/app/lifepilot/application/goal/GoalPreviewSession.java) lasts ten minutes and replaces the token on review. The [commit service](backend/src/main/java/app/lifepilot/application/goal/GoalCommitService.java) rechecks revisions, tasks and times for each day and reuses saved action IDs. The model has no plan write access.
 
 **Daily planning.**
 
@@ -209,7 +234,7 @@ python -m unittest discover -s tools -p test_git_checks.py
 The installer check uses a temporary account and database. Close the desktop app and stop the AI extension to free the local ports. Add `--live` to exercise local inference with Docker and a provisioned model volume.
 
 ```powershell
-python tools/check_goal_flow.py .local/installers/LifePilot-0.1.11-win-x64-AI1-Setup.exe
+python tools/check_goal_flow.py .local/installers/LifePilot-0.1.14-win-x64-Setup.exe
 ```
 
 ## Technical documentation

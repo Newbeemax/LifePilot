@@ -18,7 +18,7 @@ export type Goal = {
   actions: number;
 };
 export type View = {
-  status: "catalog" | "choices" | "route" | "manual" | "reviewed" | "saved";
+  status: "gptError" | "catalog" | "choices" | "route" | "manual" | "reviewed" | "saved";
   token: string;
   source: string;
   intent: string;
@@ -43,7 +43,7 @@ function view(data: unknown): View {
   if (!isRecord(data)) throw new Error("UNAVAILABLE");
   if (data.status === "expired") throw new Error("EXPIRED");
   if (
-    !["choices", "route", "manual", "reviewed", "catalog", "saved"].includes(
+    !["gptError", "choices", "route", "manual", "reviewed", "catalog", "saved"].includes(
       String(data.status),
     ) ||
     !["token", "source", "intent", "cursor"].every((k) => typeof data[k] === "string") ||

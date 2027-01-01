@@ -176,9 +176,65 @@ class GoalFixture(DesktopFixture):
             )
             assert len(self.plan(d1)["items"]) == 1 and not self.plan(d2)["items"]
             print("PASS restart preserves goals, tasks, plans", flush=True)
+            self.verify_schedule()
         finally:
             p.stdin.close()
             p.wait(timeout=60)
+        p = self.login()
+        try:
+            assert len(self.plan(d1)["items"]) == 2 and len(self.plan(d2)["items"]) == 2
+            print("PASS restart preserves dates, times and original reservations", flush=True)
+        finally:
+            p.stdin.close()
+            p.wait(timeout=60)
+
+    def verify_schedule(self):
+        dates = [(datetime.now(UTC).date() + timedelta(days=i)).isoformat() for i in range(1, 15)]
+        draft = dict(
+            mode="actions", title="PTE 14 days", stage="Mock practice",
+            steps=[dict(title=f"Exercise {i}", evidence=f"Score {i}", minutes=45) for i in range(14)],
+            hours=[dict(day=d, start="10:00", end="13:00") for d in dates],
+        )
+        self.key = str(uuid.uuid4())
+        initial = self.action("manual", text="PTE", goalId="")
+        proposal = self.action("review", token=initial["token"], draft=draft)
+        assert [s["day"] for s in proposal["slots"]] == dates
+        assert proposal["slots"][0]["start"] == "10:30"
+        assert proposal["slots"][0]["end"] == "11:15"
+        assert len(self.tasks()) == 4
+        # Change the LAST day after preview. All preceding days and new tasks must roll back.
+        standalone = self.tasks()[0]["id"]
+        item = dict(taskId=standalone, start="10:00", end="10:15", estimated=False)
+        self.call("PUT", "/api/v1/plans", {"days": [dict(day=dates[-1], revision=0, items=[item])]})
+        try:
+            self.action("schedule", token=proposal["token"])
+        except RuntimeError as error:
+            assert str(error).endswith("(409)"), str(error)
+        else:
+            raise AssertionError("Accepted stale final day")
+        assert len(self.tasks()) == 4 and len(self.plan(dates[0])["items"]) == 1
+        assert not self.plan(dates[-2])["items"]
+        proposal = self.action("review", token=proposal["token"], draft=draft)
+        for _ in range(2):
+            receipt = self.action("schedule", token=proposal["token"])
+            assert receipt["confirmed"] == dates
+        assert len(self.tasks()) == 19
+        for slot in proposal["slots"]:
+            assert any(item["start"] == slot["start"] and item["end"] == slot["end"]
+                       for item in self.plan(slot["day"])["items"])
+        print("PASS 14 days, skip busy time, rollback on stale final day, idempotent commit", flush=True)
+
+        original = next(t for t in self.tasks() if t["title"].startswith("Rehearse"))
+        self.key = str(uuid.uuid4())
+        arrangement = dict(picks=[dict(id=original["id"], minutes=35, repeat=3)],
+                           hours=[dict(day=d, start="19:00", end="20:00") for d in dates[1:4]])
+        preview = self.action("arrange", arrangement=arrangement)
+        assert len(preview["slots"]) == 3 and len(self.tasks()) == 19
+        for _ in range(2):
+            assert self.action("schedule", token=preview["token"])["confirmed"] == dates[1:4]
+        assert len(self.tasks()) == 21
+        assert any(i["taskId"] == original["id"] and i["end"] == "19:35" for i in self.plan(dates[1])["items"])
+        print("PASS existing step references, independent repeats and no duplicate on retry", flush=True)
 
 
 def verify(setup, live):

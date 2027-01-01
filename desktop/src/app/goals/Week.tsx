@@ -16,7 +16,7 @@ export function WeekEditor({
   return (
     <details className="gg-hours">
       <summary>
-        {l("未来七天的空档", "Availability over the next seven days")} · {hours.length}
+        {l("逐日调整可用时段", "Customise individual days")} · {hours.length}
       </summary>
       <p>
         {l(
@@ -24,7 +24,7 @@ export function WeekEditor({
           "Optional. Only selected windows can receive a time. Leave blank for an ordered list.",
         )}
       </p>
-      {Array.from({ length: 7 }, (_, i) => {
+      {Array.from({ length: 28 }, (_, i) => {
         const day = shiftDay(today, i);
         const windows = hours.filter((h) => h.day === day);
         const label = new Date(day + "T12:00:00Z").toLocaleDateString(
@@ -40,7 +40,7 @@ export function WeekEditor({
                 onChange={(e) =>
                   set(
                     e.target.checked
-                      ? [...hours, { day, start: "", end: "" }]
+                      ? [...hours, { day, start: "19:00", end: "22:00" }]
                       : hours.filter((h) => h.day !== day),
                   )
                 }
@@ -122,7 +122,13 @@ export function WeekSummary({
       {days.map((day) => (
         <section key={day}>
           <div className="gg-bar">
-            <b>{day}</b>
+            <b>
+              {day} ·{" "}
+              {new Date(day + "T12:00:00Z").toLocaleDateString(l("zh-CN", "en-AU"), {
+                timeZone: "UTC",
+                weekday: "long",
+              })}
+            </b>
             {view.status === "saved" &&
               (view.confirmed.includes(day) ? (
                 <span>{l("已加入计划", "Scheduled")}</span>
@@ -139,7 +145,14 @@ export function WeekSummary({
                 <time>
                   {s.start} – {s.end}
                 </time>
-                {view.steps[s.index]?.title}
+                {" · "}
+                {view.steps[s.index]?.minutes} min
+                <b className="gg-activity">{view.steps[s.index]?.title}</b>
+                {view.steps[s.index]?.evidence && (
+                  <span>
+                    {l("核验", "Check")} · {view.steps[s.index]?.evidence}
+                  </span>
+                )}
               </p>
             ))}
         </section>
@@ -151,7 +164,8 @@ export function WeekSummary({
             (step, i) =>
               !view.slots.some((s) => s.index === i) && (
                 <p key={i}>
-                  {i + 1}. {step.title} · {step.minutes} min
+                  {i + 1}. {step.title} · {step.minutes} min{" "}
+                  {step.evidence && <span> · {step.evidence}</span>}
                 </p>
               ),
           )}

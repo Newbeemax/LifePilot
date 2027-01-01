@@ -9,13 +9,16 @@ export function StepPicker({
   steps,
   draft,
   update,
+  arrange,
 }: {
+  arrange?: ((steps: readonly Task[], close: () => void) => React.ReactNode) | undefined;
   title: string;
   steps: readonly Task[];
   draft: PlanDraft;
   update: (next: PlanDraft) => void;
 }) {
   const { text: l } = useLanguage();
+  const [open, setOpen] = useState(false);
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set());
   const available = draft.availableSteps(steps);
   const chosen = available.filter((task) => !excluded.has(task.id));
@@ -56,6 +59,27 @@ export function StepPicker({
               {task.title}
             </label>
           ))}
+          {arrange && (
+            <div className="spread-launch">
+              <button
+                type="button"
+                className="plan-secondary"
+                disabled={!chosen.length || chosen.length > 14 || draft.dirty}
+                onClick={() => setOpen(true)}
+              >
+                {l("跨日排程", "Schedule across days")}
+              </button>
+              <span>
+                {draft.dirty
+                  ? l("请先处理当天草稿。", "Finish the current draft first.")
+                  : l(
+                      "按日期和时段安排，支持重复练习。",
+                      "Choose daily times and repeated practice.",
+                    )}
+              </span>
+              {open && arrange(chosen, () => setOpen(false))}
+            </div>
+          )}
           {full && (
             <p role="alert">
               {l(
