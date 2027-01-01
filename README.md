@@ -1,8 +1,12 @@
 # LifePilot
 
-English · [简体中文](README_CH.md)  |  Windows x64 · v0.1.11 · Release candidate
+English · [简体中文](README_CH.md)
 
 LifePilot is a Windows desktop planner. Write down what you want to do and when you’re free. It fits tasks around existing plans and shows you what can wait. Your tasks and schedule stay on your computer.
+
+**[Download for Windows x64](https://github.com/Newbeemax/LifePilot/releases/download/v0.1.11-rc.1/LifePilot-0.1.11-win-x64-Setup.exe)** · 111 MiB · [v0.1.11 RC 1 notes and SHA-256](https://github.com/Newbeemax/LifePilot/releases/tag/v0.1.11-rc.1)
+
+This installer is unsigned. Background memory use is still high.
 
 ## Can I fit in half an hour of Java today?
 
@@ -22,7 +26,7 @@ You can also use LifePilot with AI turned off. Enter one task per line to plan y
 
 ## Try it on Windows
 
-**Installed app.** Run `LifePilot-0.1.11-win-x64-Setup.exe` from a local build. The installer bundles Java 21 and MySQL 8.4. WebView2 setup requires internet access if it is missing. The local installer is unsigned. This repository contains the source and build scripts.
+Run the installer linked above. It includes Java 21 and MySQL 8.4. If WebView2 is missing, setup needs an internet connection. Local AI is optional and requires separate setup.
 
 1. Create a local account and open **Daily plan → AI plan preview**.
 2. Choose today or one of the next six days. Enter a title per line and select **Use lines** to try it without Docker or AI.
