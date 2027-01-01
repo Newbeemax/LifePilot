@@ -33,6 +33,7 @@ it("keeps desktop permissions and the Java HTTP surface explicit", () => {
     "draft",
     "plan_preview",
     "goal_preview",
+    "show_companion",
   ]);
   expect(java.info.version).toBe("v" + wire.version);
   expect(java.servers.map((server) => server.url)).toEqual([wire.java.origin]);

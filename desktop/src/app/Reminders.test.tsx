@@ -2,6 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { it, vi, expect, afterEach } from "vitest";
+import * as ipc from "../platform/ipc";
 import * as bridge from "../platform/reminder";
 import { Reminders } from "./Reminders";
 afterEach(() => {
@@ -60,4 +61,20 @@ it("only offers explicit negative feedback for estimated times", async () => {
   const { call } = show(true);
   fireEvent.click(await screen.findByText("Not helpful"));
   await waitFor(() => expect(call).toHaveBeenCalledWith("reject", "7"));
+});
+
+it("uses one native clock and only requests display from the companion setting", async () => {
+  vi.spyOn(ipc, "inDesktop").mockReturnValue(true);
+  const invoke = vi.spyOn(ipc, "request").mockResolvedValue({ shown: true });
+  const { call } = show();
+  await screen.findByText("In 10 min");
+  window.dispatchEvent(new Event("lp-reminder-poll"));
+  await waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole("button", { name: "Reminder settings" }));
+  fireEvent.click(screen.getByText("Show desktop companion"));
+  expect(invoke).toHaveBeenCalledWith("show_companion", {});
+  expect(await screen.findByText(/Drag the swallow/)).toBeVisible();
+  cleanup();
+  window.dispatchEvent(new Event("lp-reminder-poll"));
+  expect(call).toHaveBeenCalledTimes(2);
 });

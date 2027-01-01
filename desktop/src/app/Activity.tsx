@@ -17,9 +17,14 @@ export function Activity({ onSessionExpired }: { onSessionExpired: () => void })
   const [timing, setTiming] = useState(false);
   const [idle, setIdle] = useState(false);
   const serial = useRef(0);
+  const [trayRevision, setTrayRevision] = useState(0);
   const label = l("本地活动", "Local activity");
   useEffect(() => {
     if (!inDesktop()) return;
+    function paused() {
+      setTrayRevision((n) => n + 1);
+    }
+    window.addEventListener("lp-activity-paused", paused);
     let live = true;
     const version = ++serial.current;
     void activity({ action: "view" })
@@ -34,8 +39,9 @@ export function Activity({ onSessionExpired }: { onSessionExpired: () => void })
       });
     return () => {
       live = false;
+      window.removeEventListener("lp-activity-paused", paused);
     };
-  }, []);
+  }, [trayRevision]);
   async function run(command: Parameters<typeof activity>[0]) {
     serial.current++;
     setBusy(true);

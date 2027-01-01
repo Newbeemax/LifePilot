@@ -16,6 +16,7 @@ type Command =
   | "draft"
   | "plan_preview"
   | "goal_preview"
+  | "show_companion"
   | "activity"
   | "reminder"
   | "transfer"

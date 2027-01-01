@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BrandMark } from "../shared/ui/BrandMark";
 import { LanguageSwitch } from "../shared/ui/LanguageSwitch";
 import { useLanguage } from "../shared/language";
 import { TaskWorkspace } from "../features/tasks/TaskWorkspace";
+import { dayInZone } from "../features/plans/PlanDraft";
 import { PlanWorkspace } from "../features/plans/PlanWorkspace";
 import { tasks } from "../platform/tasks";
 import { AiPlan } from "./AiPlan";
@@ -44,6 +45,31 @@ export function Workspace({
     setPlanning(true);
   }
   const [target, setTarget] = useState<{ day: string; key: number }>();
+  // The native companion can start a task while this WebView is suspended.
+  useEffect(() => {
+    function sync() {
+      setCatalogVersion((n) => n + 1);
+      setRevision((n) => n + 1);
+    }
+    function viewPlan() {
+      if (document.querySelector("dialog[open]")) return;
+      // Due slots belong to the local day. Never replace an unsaved planning draft.
+      if (!dirty) {
+        setGoal(undefined);
+        setTarget((previous) => ({
+          day: dayInZone(zone),
+          key: (previous?.key ?? 0) + 1,
+        }));
+      }
+      setPlanning(true);
+    }
+    window.addEventListener("lp-companion-change", sync);
+    window.addEventListener("lp-companion-plan", viewPlan);
+    return () => {
+      window.removeEventListener("lp-companion-change", sync);
+      window.removeEventListener("lp-companion-plan", viewPlan);
+    };
+  }, [dirty, zone]);
   function refresh() {
     setRevision((n) => n + 1);
   }
