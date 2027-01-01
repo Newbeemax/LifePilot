@@ -37,7 +37,11 @@ LifePilot 是一款 Windows 桌面助手。写下今天想做的事，告诉它�
 <details>
 <summary>可选本地 AI · Qwen3.5-4B</summary>
 
-在仓库根目录使用 PowerShell 7，Docker Desktop 需启用 Linux 容器。首次下载需要联网。安装包不含模型和推理服务。
+**AI1 本地构建版**与上方下载的 RC 1 分开提供。首次安装可选择本机可写空目录，升级沿用原路径。更换路径前请先卸载旧程序。个人工作区和 Docker 存储位置独立于程序目录。
+
+在完成页勾选 **自动部署 Docker 和 Qwen3.5 4B**，或从开始菜单运行 **LifePilot - Local AI**。安装程序会导入内置推理服务，缺少 Docker Desktop 时引导安装，下载缺失组件（数 GB）并生成测试草稿。Docker 许可需本人确认。若启用 WSL 2 后要求重启，重启后再次打开该入口。服务随 Docker 启动，关闭主窗口后继续运行。使用 **LifePilot - Stop AI** 可停止本项目的 AI 服务并保留模型。
+
+**RC 1 或源码版**与 AI1 共用本机端口 18082，请先停止 AI1 服务。在仓库根目录使用 PowerShell 7，Docker Desktop 需启用 Linux 容器。首次下载需要联网。
 
 ```powershell
 # First setup only / 仅首次准备
@@ -205,7 +209,7 @@ python -m unittest discover -s tools -p test_git_checks.py
 安装包验收使用临时账户和独立资料库。先退出桌面应用并停止已有 AI 扩展，确保本机端口空闲。追加 `--live` 可验证本地模型，需要 Docker 和已准备的模型卷。
 
 ```powershell
-python tools/check_goal_flow.py .local/installers/LifePilot-0.1.11-win-x64-Setup.exe
+python tools/check_goal_flow.py .local/installers/LifePilot-0.1.11-win-x64-AI1-Setup.exe
 ```
 
 ## 技术文档

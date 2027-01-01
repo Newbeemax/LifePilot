@@ -14,15 +14,42 @@ InstallDir "$LOCALAPPDATA\Programs\LifePilot"
 Icon "${ICON}"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\LifePilot.exe"
+!define MUI_FINISHPAGE_SHOWREADME
+!define MUI_FINISHPAGE_SHOWREADME_FUNCTION SetupAI
+!define MUI_FINISHPAGE_SHOWREADME_TEXT "$(AIChoice)"
+!define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE CheckDirectory
+!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "SimpChinese"
+LangString AIChoice ${LANG_ENGLISH} "Set up Docker + Qwen3.5 4B (optional, several GB)"
+LangString AIChoice ${LANG_SIMPCHINESE} "自动部署 Docker 和 Qwen3.5 4B（可选，需下载数 GB）"
+LangString ReuseDir ${LANG_ENGLISH} "Upgrade in the existing folder. To relocate, uninstall LifePilot first. Your workspace is kept."
+LangString ReuseDir ${LANG_SIMPCHINESE} "请在原目录升级。如需迁移安装位置，请先卸载旧程序，个人数据将保留。"
+Var Previous
 Var ExtractOnly
 Var WorkspaceLock
+
+!define PS "$WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
+!define NATIVEPS "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+!define AIARGS '-NoProfile -ExecutionPolicy RemoteSigned -File "$INSTDIR\ai\LocalAI.ps1"'
+Function SetupAI
+  Exec '"${NATIVEPS}" ${AIARGS} -Interactive'
+FunctionEnd
+
+Function CheckDirectory
+  ${If} $Previous != ""
+  ${AndIf} $Previous != $INSTDIR
+    MessageBox MB_ICONEXCLAMATION|MB_OK "$(ReuseDir)" /SD IDOK
+    StrCpy $INSTDIR $Previous
+    Abort
+  ${EndIf}
+FunctionEnd
 
 Function .onInit
   ${IfNot} ${RunningX64}
@@ -41,7 +68,18 @@ Function .onInit
   StrCpy $ExtractOnly 1
   Return
 normal:
-  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\LifePilot"
+  SetRegView 64
+  ReadRegStr $Previous HKCU "${UNKEY}" "InstallLocation"
+  ; Older installations registered DisplayIcon only.
+  ${If} $Previous == ""
+    ReadRegStr $0 HKCU "${UNKEY}" "DisplayIcon"
+    ${If} $0 != ""
+      ${GetParent} "$0" $Previous
+    ${EndIf}
+  ${EndIf}
+  ${If} $Previous != ""
+    StrCpy $INSTDIR $Previous
+  ${EndIf}
   IfSilent done
   !insertmacro MUI_LANGDLL_DISPLAY
 done:
@@ -120,6 +158,9 @@ Section "LifePilot"
     CreateShortCut "$SMPROGRAMS\LifePilot.lnk" "$INSTDIR\LifePilot.exe"
     CreateShortCut "$DESKTOP\LifePilot.lnk" "$INSTDIR\LifePilot.exe"
     SetRegView 64
+    CreateShortCut "$SMPROGRAMS\LifePilot - Local AI.lnk" "${PS}" '${AIARGS} -Interactive' "$INSTDIR\LifePilot.exe"
+    CreateShortCut "$SMPROGRAMS\LifePilot - Stop AI.lnk" "${PS}" '${AIARGS} -Stop -Interactive' "$INSTDIR\LifePilot.exe"
+    WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "${UNKEY}" "DisplayName" "LifePilot"
     WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "${VERSION}"
     WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\LifePilot.exe"
@@ -147,6 +188,16 @@ SectionEnd
 Section "Uninstall"
   SetShellVarContext current
   SetRegView 64
+  ${If} ${FileExists} "$LOCALAPPDATA\LifePilot\desktop-ai.enabled"
+    StrCpy $2 1
+    ExecWait '"${NATIVEPS}" ${AIARGS} -Stop' $2
+    ${If} $2 != 0
+      MessageBox MB_ICONEXCLAMATION|MB_OKCANCEL "Could not stop local AI. Start Docker and retry, or continue and remove the lifepilot-desktop-ai project in Docker Desktop later. 本地 AI 未停止。请启动 Docker 后重试，或继续卸载后手动移除 lifepilot-desktop-ai 项目。" /SD IDOK IDOK +2
+      Abort
+    ${EndIf}
+  ${EndIf}
+  Delete "$SMPROGRAMS\LifePilot - Local AI.lnk"
+  Delete "$SMPROGRAMS\LifePilot - Stop AI.lnk"
   Delete "$SMPROGRAMS\LifePilot.lnk"
   Delete "$DESKTOP\LifePilot.lnk"
   ; Only clear the opt-in command registered by this installation.
