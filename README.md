@@ -37,7 +37,11 @@ For natural language, start the optional local AI service below and select **Gen
 <details>
 <summary>Optional local AI · Qwen3.5-4B</summary>
 
-Use PowerShell 7 in the repository root with Docker Desktop running Linux containers. The first download needs internet access. The model and AI service are separate from the installer.
+**AI1 installer (local build, separate from the RC 1 download above).** Choose an empty, writable folder on a local drive. Upgrades reuse the installed location. To move, uninstall the app first. The workspace and Docker storage stay separate.
+
+On the final page select **Set up Docker + Qwen3.5 4B** or run **LifePilot - Local AI** from Start. The setup imports the bundled service, prepares Docker Desktop if missing, downloads missing components (several GB) and tests a sample draft. Review any Docker agreement yourself. If Windows needs a restart for WSL 2, reopen the shortcut afterwards. Use **LifePilot - Stop AI** to stop only this stack and retain the model. Containers restart with Docker until stopped. Closing the desktop window leaves them running.
+
+**RC 1 or source builds.** Stop the AI1 stack first as both use localhost port 18082. Use PowerShell 7 in the repository root with Docker Desktop running Linux containers. The first download needs internet access.
 
 ```powershell
 # First setup only / 仅首次准备
@@ -205,7 +209,7 @@ python -m unittest discover -s tools -p test_git_checks.py
 The installer check uses a temporary account and database. Close the desktop app and stop the AI extension to free the local ports. Add `--live` to exercise local inference with Docker and a provisioned model volume.
 
 ```powershell
-python tools/check_goal_flow.py .local/installers/LifePilot-0.1.11-win-x64-Setup.exe
+python tools/check_goal_flow.py .local/installers/LifePilot-0.1.11-win-x64-AI1-Setup.exe
 ```
 
 ## Technical documentation

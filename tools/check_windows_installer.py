@@ -51,9 +51,11 @@ def fingerprint(folder):
     return files
 
 
-def verify(setup, previous=None):
+def verify(setup, previous=None, *, check_ai=False):
     with tempfile.TemporaryDirectory(prefix="LifePilot install ") as folder:
         target = Path(folder) / "program"
+        if not previous:
+            target.mkdir()
         install(previous or setup, target)
         rt = target / "runtime"
         fixture = DesktopFixture(Path(folder) / "profile" / "runtime",
@@ -90,7 +92,10 @@ def verify(setup, previous=None):
             if store != (fixture.home / "store.id").read_bytes() or login != fingerprint(fixture.home / "secrets"):
                 raise RuntimeError("Upgrade replaced the database or login")
             print("Interrupted upgrade recovered and new version installed", flush=True)
-        fixture.verify(False)
+        ai = target / "ai"
+        if b"\r" in (ai / "pull-model.sh").read_bytes() or not (ai / "bridge.tar").stat().st_size:
+            raise RuntimeError("Invalid packaged AI assets")
+        fixture.verify(False, check_ai=check_ai)
         if previous:
             if any((fixture.home / name).read_bytes() != value for name, value in prefs.items()):
                 raise RuntimeError("Upgrade or restart changed the companion preferences")
@@ -102,5 +107,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("setup", type=Path)
     parser.add_argument("--previous", type=Path)
+    parser.add_argument("--check-ai", action="store_true", help="Require a running desktop AI stack")
     args = parser.parse_args()
-    verify(args.setup, args.previous)
+    verify(args.setup, args.previous, check_ai=args.check_ai)

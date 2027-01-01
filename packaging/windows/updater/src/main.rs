@@ -137,7 +137,11 @@ impl Update {
             }
             fs::remove_file(done)?;
         } else if self.old.try_exists()? {
-            require(regular(&self.old)?.is_dir() && self.old.join(EXE).is_file())?;
+            // Rollback also restores an empty folder selected by the user.
+            require(
+                regular(&self.old)?.is_dir()
+                    && (self.old.join(EXE).is_file() || fs::read_dir(&self.old)?.next().is_none()),
+            )?;
             if self.live.try_exists()? {
                 require(!self.next.try_exists()?)?;
                 self.inspect(&self.live, &self.live)?;
@@ -165,7 +169,9 @@ impl Update {
         if existing {
             self.inspect(&self.live, &self.live)?;
             require(
-                self.live.join(EXE).is_file() && self.live.join("runtime/lifepilot.jar").is_file(),
+                fs::read_dir(&self.live)?.next().is_none()
+                    || (self.live.join(EXE).is_file()
+                        && self.live.join("runtime/lifepilot.jar").is_file()),
             )?;
         }
         fs::create_dir(&self.work)?;
@@ -274,6 +280,26 @@ mod tests {
         let result = test(&update);
         fs::remove_dir_all(base)?;
         result
+    }
+
+    #[test]
+    fn custom_empty_directory_and_unknown_files() -> Result<()> {
+        scenario(|u| {
+            let custom = u.live.with_file_name("自定义 Program Files");
+            fs::create_dir(&custom)?;
+            let install = Update::new(custom, MANIFEST)?;
+            install.prepare()?;
+            package(&install.next, b"new")?;
+            assert!(install.activate(|_| Err(Error::other("probe"))).is_err());
+            assert!(fs::read_dir(&install.live)?.next().is_none());
+            install.prepare()?;
+            package(&install.next, b"new")?;
+            install.activate(|_| Ok(()))?;
+            fs::write(install.live.join("notes.txt"), b"keep")?;
+            assert!(install.prepare().is_err());
+            assert_eq!(fs::read(install.live.join("notes.txt"))?, b"keep");
+            Ok(())
+        })
     }
 
     #[test]

@@ -62,7 +62,7 @@ class DesktopFixture:
         if process.wait(timeout=30) == 0:
             raise RuntimeError("Unsafe workspace accepted")
 
-    def verify(self, first):
+    def verify(self, first, *, check_ai=False):
         start = time.monotonic()
         process = self.launch()
         self.cookie = ""
@@ -81,6 +81,18 @@ class DesktopFixture:
             if (self.home / "bootstrap.sql").exists():
                 raise RuntimeError("Startup credentials left on disk")
             self.call("POST", "/api/v1/sessions", {"username": "fixture", "password": self.password})
+            if check_ai:
+                request_id = str(uuid.uuid4())
+                path = "/api/v1/drafts"
+                reply = self.call("POST", path, {"action": "generate", "mode": "extract",
+                                                 "id": request_id, "text": "Read a book"})
+                deadline = time.monotonic() + 40
+                while reply["status"] == "pending" and time.monotonic() < deadline:
+                    time.sleep(.5)
+                    reply = self.call("POST", path, {"action": "poll", "id": request_id})
+                if reply["status"] != "ready" or not reply["titles"]:
+                    raise RuntimeError("Local AI failed to produce a preview")
+                print("Authenticated Java to Qwen preview verified", flush=True)
             if first:
                 self.rejected()
                 task = self.call("POST", "/api/v1/tasks", {"title": "Test task", "requestKey": str(uuid.uuid4())})
