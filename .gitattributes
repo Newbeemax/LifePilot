@@ -24,3 +24,4 @@ Test-Contracts.ps1 text eol=lf
 Test-AI.ps1 text eol=lf
 .githooks/* text eol=lf
 tools/*.py text eol=lf
+packaging/windows/*.sh text eol=lf
