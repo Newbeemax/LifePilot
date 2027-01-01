@@ -1,8 +1,12 @@
 # LifePilot
 
-[English](README.md) · 简体中文  |  Windows x64 · v0.1.11 · 候选版
+[English](README.md) · 简体中文
 
 LifePilot 是一款 Windows 桌面助手。写下今天想做的事，告诉它哪些时间有空，它会绕开已有的安排，帮你看看今天能做完多少。任务和计划都保存在你的电脑上。
+
+**[下载 Windows x64 安装包](https://github.com/Newbeemax/LifePilot/releases/download/v0.1.11-rc.1/LifePilot-0.1.11-win-x64-Setup.exe)** · 111 MiB · [v0.1.11 候选版说明与 SHA-256](https://github.com/Newbeemax/LifePilot/releases/tag/v0.1.11-rc.1)
+
+此版本尚未签名，后台内存占用仍偏高。
 
 ## 今天还能腾出半小时学 Java 吗？
 
@@ -22,7 +26,7 @@ LifePilot 是一款 Windows 桌面助手。写下今天想做的事，告诉它�
 
 ## 在 Windows 上体验
 
-**安装版**　运行本地构建的 `LifePilot-0.1.11-win-x64-Setup.exe`。安装包内置 Java 21 和 MySQL 8.4，缺少 WebView2 时需联网安装。本地安装包尚未进行数字签名，仓库提供源代码和构建脚本。
+运行上方下载的安装包。内置 Java 21 和 MySQL 8.4，缺少 WebView2 时需要联网安装。本地 AI 可选，需单独配置。
 
 1. 创建本地账户，进入 **每日计划 → AI 计划预览**。
 2. 选择今天或未来六天中的一天。每行输入一项任务，点击 **按行预览** 即可体验，无需 Docker 或 AI。
