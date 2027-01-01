@@ -7,6 +7,8 @@ import { dayInZone } from "../features/plans/PlanDraft";
 import { PlanWorkspace } from "../features/plans/PlanWorkspace";
 import { tasks } from "../platform/tasks";
 import { AiPlan } from "./AiPlan";
+import { ModelSettings } from "./goals/ProviderPanel";
+import { ArrangeSteps } from "./goals/ArrangeSteps";
 import { GoalPlanner } from "./goals/GoalPlanner";
 import { TaskDrafts } from "./TaskDrafts";
 import { Reminders } from "./Reminders";
@@ -145,10 +147,12 @@ export function Workspace({
               >
                 {t("目标建议")}
               </button>
+              <ModelSettings />
               {seed !== undefined && (
                 <GoalPlanner
                   zone={zone}
                   seed={seed}
+                  openDay={dirty ? undefined : editDay}
                   saved={saved}
                   expired={onSessionExpired}
                   close={() => setSeed(undefined)}
@@ -176,6 +180,16 @@ export function Workspace({
         <div hidden={!planning}>
           <PlanWorkspace
             key={target?.key}
+            arrange={(steps, day, close, done) => (
+              <ArrangeSteps
+                steps={steps}
+                day={day}
+                close={close}
+                done={done}
+                zone={zone}
+                expired={onSessionExpired}
+              />
+            )}
             initialGoal={goal}
             chooseGoal={chooseGoal}
             smartPlan={(day, revision, disabled, done) => (

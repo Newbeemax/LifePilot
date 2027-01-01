@@ -99,7 +99,7 @@ try {
         $action + ' "$INSTDIR\' + $relative + '"'
     }
     $manifest | Set-Content -LiteralPath $cleanup -Encoding utf8BOM
-    $setup = "$out/LifePilot-$version-win-x64-AI1-Setup.exe"
+    $setup = "$out/LifePilot-$version-win-x64-Setup.exe"
     & "$work/nsis/nsis-3.11/makensis.exe" /V2 /INPUTCHARSET UTF8 "/DVERSION=$version" "/DOUTPUT=$work\LifePilot-Windows.exe" "/DPAYLOAD=$payload" "/DUPDATER=$updater" "/DHASHES=$hashes" "/DCLEANUP=$cleanup" "/DWEBVIEW=$web" "/DICON=$PWD\desktop\src-tauri\icons\icon.ico" "$PWD/packaging/windows/installer.nsi"
     if ($LASTEXITCODE) { throw 'Installer compilation failed.' }
     Copy-Item -LiteralPath "$work/LifePilot-Windows.exe" -Destination $setup -Force

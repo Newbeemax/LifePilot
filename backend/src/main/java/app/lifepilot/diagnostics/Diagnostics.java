@@ -12,7 +12,7 @@ public final class Diagnostics {
     // The same interface serves multiple actions. Unknown values never enter the log.
     private static final java.util.Set<String> ACTIONS = java.util.Set.of(
             """
-            generate poll confirm start manual catalog choose review save day cancel replan
+            generate poll confirm start manual catalog choose review save schedule arrange day cancel replan
             view pause revoke exclude include clear tick tick_zh get link unlink watch off correct dismiss
             tray_en tray_zh mute unmute enable disable reject later smaller edit export restore"""
                     .split("\\s+"));

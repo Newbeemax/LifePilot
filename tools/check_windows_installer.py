@@ -95,7 +95,7 @@ def verify(setup, previous=None, *, check_ai=False):
         ai = target / "ai"
         if b"\r" in (ai / "pull-model.sh").read_bytes() or not (ai / "bridge.tar").stat().st_size:
             raise RuntimeError("Invalid packaged AI assets")
-        fixture.verify(False, check_ai=check_ai)
+        fixture.verify(False, check_ai=check_ai, check_plan=True)
         if previous:
             if any((fixture.home / name).read_bytes() != value for name, value in prefs.items()):
                 raise RuntimeError("Upgrade or restart changed the companion preferences")
