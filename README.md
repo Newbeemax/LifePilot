@@ -1,48 +1,39 @@
 # LifePilot
 
-**A local-first Windows planner that turns rough notes into a day you can review.**
+English · [简体中文](README_CH.md)  |  Windows x64 · v0.1.11 · Release candidate
 
-English · [简体中文](README_CH.md)  |  Windows x64 · v0.1.10 · Preview
+LifePilot is a Windows desktop planner. Write down what you want to do and when you’re free. It fits tasks around existing plans and shows you what can wait. Your tasks and schedule stay on your computer.
 
-LifePilot helps you decide what fits around existing commitments. Type tasks one per line, or let a local model pick out dates and durations from English or Chinese. Review the proposed times, adjust the scope and confirm what to save. You decide when each task is complete.
+## Can I fit in half an hour of Java today?
 
-## From a goal to a first action
+> I need two hours this morning to prepare a presentation and an hour to finish some paperwork by 5 pm. I might go out this afternoon. I’d like to spend half an hour on Java if there’s time.
 
-Open **Tasks → Goal planner** and enter “I want to learn Java”. With the local AI extension running, choose **Get suggestions** to compare directions, first exercises and ways to check the result. **Enter manually** works without the model.
+Say you’re free from 9 to noon and 2 to 5, with a meeting from 3 to 4. That leaves five hours. All three tasks fit, with **90 minutes to spare**. LifePilot flags the possible outing for you to review without blocking off the afternoon.
 
-- Save just the goal, try one standalone task, or save the current stage with up to eight actions. Each action title includes its check. The conversation, estimates and future stages stay in the preview.
-- Add available hours for today and the next six days if you want a schedule. Existing commitments stay in place. Actions that do not fit remain unscheduled. After saving, select **Confirm day** in date order. Closing the window keeps saved tasks and confirmed days.
-- Select **Continue a saved goal** to add another stage. Each stage is a parent task. Only its actions go on the calendar. You decide when work is complete.
+![A day with three tasks, a fixed meeting and 90 minutes to spare](docs/figures/Planning019-3_EN.png)
 
-## A day in LifePilot
+Once you confirm the plan, a little paper swallow on your desktop can remind you when it’s time to study. Still busy? Snooze the reminder for ten minutes. If half an hour feels like a stretch, try five minutes first. You decide when you’re done.
 
-> Prepare a two-hour presentation this morning. Finish an hour of paperwork by 5 pm. Study Java for 30 minutes if there’s time. I might go out this afternoon.
+## Finding a place to start
 
-With **09:00–12:00** and **14:00–17:00** available and a meeting already booked for **15:00–16:00**, the planner keeps the meeting, fits in the three tasks and leaves **90 minutes free**. The possible outing stays open for review.
+Type “I want to learn Java” in **Tasks → Goal planner**. With local AI enabled, you can explore different approaches, pick a first exercise and see how to check your work. Try just one exercise or plan the next few days.
 
-![Example day with a fixed meeting and 90 free minutes](docs/figures/Planning019-3_EN.png)
-
-## What you can do
-
-- **Plan a day.** Review source text, deadlines, estimates, conflicts and free time. Without available hours you get an ordered list.
-- **Work through a goal.** Break a goal into steps, put selected steps on a day and review progress without automatically closing the goal.
-- **Stay focused.** Snooze a reminder or try five minutes. Optional app check-ins respect exclusions and quiet periods.
-- **Keep control of your data.** Activity recording starts off. Tasks and plans live in a private local MySQL database. Move them with a passphrase-protected `.lpb` backup.
+You can also use LifePilot with AI turned off. Enter one task per line to plan your day and get reminders.
 
 ## Try it on Windows
 
-**Installed app.** Run `LifePilot-0.1.10-win-x64-Setup.exe` from a local build. The installer bundles Java 21 and MySQL 8.4. WebView2 setup requires internet access if it is missing. The prototype is unsigned. This repository contains the source and build scripts.
+**Installed app.** Run `LifePilot-0.1.11-win-x64-Setup.exe` from a local build. The installer bundles Java 21 and MySQL 8.4. WebView2 setup requires internet access if it is missing. The local installer is unsigned. This repository contains the source and build scripts.
 
 1. Create a local account and open **Daily plan → AI plan preview**.
 2. Choose today or one of the next six days. Enter a title per line and select **Use lines** to try it without Docker or AI.
 3. Optionally set your available hours. Review the proposed day and choose **Confirm & save**. Cancelling leaves the saved plan unchanged.
 
-For natural language, start the optional local companion below and select **Generate preview**.
+For natural language, start the optional local AI service below and select **Generate preview**.
 
 <details>
 <summary>Optional local AI · Qwen3.5-4B</summary>
 
-Use PowerShell 7 in the repository root with Docker Desktop running Linux containers. The first download needs internet access. The model and companion are separate from the installer.
+Use PowerShell 7 in the repository root with Docker Desktop running Linux containers. The first download needs internet access. The model and AI service are separate from the installer.
 
 ```powershell
 # First setup only / 仅首次准备
@@ -72,6 +63,12 @@ Closing the main window hides it in the notification area. LifePilot keeps the s
 
 **Start at Windows sign-in** is off by default. Enable it from the installed app’s tray menu for the current Windows user. After initial setup, Windows starts LifePilot in the tray. Opening the workspace still requires sign-in.
 
+### Desktop companion
+
+On a fresh installation, a folded-paper swallow appears after sign-in. After an upgrade, select **Reminder settings → Show desktop companion** or **Find companion** in the tray. Drag to move, click to open controls or double-click to reopen LifePilot. The tray also controls still mode and activity sensing. Hiding the companion leaves reminder settings unchanged.
+
+Schedule bubbles offer a five-minute trial, a ten-minute follow-up or a link to the plan. A trial starts or resumes the task. Only you can confirm its outcome. Optional focus check-ins let you correct the prompt or dismiss it. Closing a bubble records no answer. Desktop alerts omit task and application names. Locking the screen or entering full-screen mode suppresses pop-ups.
+
 ### Schedule reminders
 
 After sign-in, LifePilot checks confirmed plan slots every 30 seconds. Untimed entries and deadlines alone do not trigger reminders. Background notices in the installed app omit task titles. Use the bell or the tray menu to pause reminders. An unanswered prompt expires after five minutes without recording feedback.
@@ -92,6 +89,14 @@ Open **Linked apps** on a task and add Windows executable names such as `idea64.
 
 For an optional check-in, explicitly select a different executable. After using a linked tool, switching directly to this app for five continuous minutes triggers a question. Recording and idle detection must both be enabled. Unspecified apps, gaps, idle time, multiple active tasks and Do not disturb interrupt detection. A check-in appears at most once per task session, with a 30-minute cooldown across tasks. Feedback acknowledges or corrects the suggestion without changing any outcome.
 
+### Saving goals and scheduling actions
+
+Open **Tasks → Goal planner** and enter “I want to learn Java”. With the local AI extension running, choose **Get suggestions** to compare directions, first exercises and ways to check the result. **Enter manually** works without the model.
+
+- Save just the goal, try one standalone task, or save the current stage with up to eight actions. Each action title includes its check. The conversation, estimates and future stages stay in the preview.
+- Add available hours for today and the next six days if you want a schedule. Existing commitments stay in place. Actions that do not fit remain unscheduled. After saving, select **Confirm day** in date order. Closing the window keeps saved tasks and confirmed days.
+- Select **Continue a saved goal** to add another stage. Each stage is a parent task. Only its actions go on the calendar. You decide when work is complete.
+
 ### Goals and daily plans
 
 **Plan steps** opens the daily plan with the goal selected. Choose a date, select steps, then use **Add selected steps**. This appends untimed rows in the original order. Closed steps, steps already on that day and those deferred in the current draft are skipped. Existing time slots remain unchanged. If the selection would exceed 100 entries, reduce it before adding. **Add goal only** schedules the parent separately. Only **Confirm plan** writes changes. A cancelled step counts separately from completed steps. The user decides the goal outcome.
@@ -100,7 +105,7 @@ For an optional check-in, explicitly select a different executable. After using 
 
 In the installed Windows app, open **Tasks → AI task drafts**. **Extract tasks** creates a preview of independent items. **Break down a goal** proposes a goal and its steps. Review the original note alongside the titles. Edit, add or remove rows and set any deadlines in device time. **Confirm creation** saves up to eight pending tasks together. Steps link to the goal through `parent_id` and appear under it in confirmation order. Completing a step never completes its parent. **Draft manually** accepts one line per task without a model.
 
-Desktop IPC `draft` uses `POST /api/v1/drafts` in the desktop profile. `generate` and `poll` share a session and request ID. The local companion accepts `POST /internal/v1/drafts` on `127.0.0.1:18082` with a separate key in `%LOCALAPPDATA%\LifePilot\task-ai.token`. Only the supplied note (up to 1,000 UTF-16 units) and mode go to the companion. It has no database access. Previews expire on the server after 60 seconds. `confirm` uses the reviewed entries and stable request keys, independently of model availability. Cancel stops polling. An inference already in progress may finish without saving.
+Desktop IPC `draft` uses `POST /api/v1/drafts` in the desktop profile. `generate` and `poll` share a session and request ID. The local AI service accepts `POST /internal/v1/drafts` on `127.0.0.1:18082` with a separate key in `%LOCALAPPDATA%\LifePilot\task-ai.token`. Only the supplied note (up to 1,000 UTF-16 units) and mode go to the AI service. It has no database access. Previews expire on the server after 60 seconds. `confirm` uses the reviewed entries and stable request keys, independently of model availability. Cancel stops polling. An inference already in progress may finish without saving.
 
 ### Encrypted backup and restore
 
@@ -142,7 +147,7 @@ cd LifePilot
 ./Start-Desktop.ps1
 ```
 
-Start the backend before signing in through the desktop app. On first setup, choose a local password for the admin account in PowerShell. The browser preview cannot sign in. Opt-in activity recording requires the installed app. The default AI service exposes only a health check. Desktop task drafts use the separate local companion. The database launcher creates credentials under `.local/` on first use. Keep that directory private and preserve the credentials for the existing data volume.
+Start the backend before signing in through the desktop app. On first setup, choose a local password for the admin account in PowerShell. The browser preview cannot sign in. Opt-in activity recording requires the installed app. The default AI service exposes only a health check. Desktop task drafts use the separate local AI service. The database launcher creates credentials under `.local/` on first use. Keep that directory private and preserve the credentials for the existing data volume.
 
 For a UI-only preview run `./Start-Desktop.ps1 web`. For the installed features, build the Windows x64 package with `./Build-Installer.ps1`. Output goes to `.local/installers/`. Quit the app from the tray before updating.
 
@@ -183,7 +188,7 @@ Find a failure by `timeMs` (Unix milliseconds), `operation` and `code`. API erro
 
 ## Verification
 
-The current source passed 411 automated tests across React (84), Rust (34), Java (116) and FastAPI (177). Isolated Windows checks covered manual and local AI flows, rejected edits, retries, daily confirmation, restart and diagnostic filtering. The original v0.1.10 installer was also tested for upgrade from 0.1.9 and interrupted updates.
+Windows checks cover isolated installation, offline use, restart, upgrade from v0.1.10, rejection of a damaged package and recovery from an interrupted upgrade. Run the checks below against your build.
 
 Use Git and Python 3.11 or later for repository checks. The full suite requires the toolchains above and Docker access. Run it only in a trusted checkout.
 
@@ -196,7 +201,7 @@ python -m unittest discover -s tools -p test_git_checks.py
 The installer check uses a temporary account and database. Close the desktop app and stop the AI extension to free the local ports. Add `--live` to exercise local inference with Docker and a provisioned model volume.
 
 ```powershell
-python tools/check_goal_flow.py .local/installers/LifePilot-0.1.10-win-x64-Setup.exe
+python tools/check_goal_flow.py .local/installers/LifePilot-0.1.11-win-x64-Setup.exe
 ```
 
 ## Technical documentation

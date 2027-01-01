@@ -38,14 +38,19 @@ public class ActivityController {
     }
 
     @PostMapping("/api/v1/activity")
-    public ActivityUseCase.View handle(HttpServletRequest request, @Valid @RequestBody Request body) {
+    public ActivityUseCase.View handle(
+            HttpServletRequest request,
+            jakarta.servlet.http.HttpServletResponse response,
+            @Valid @RequestBody Request body) {
         var session = request.getSession(false);
         Diagnostics.action(body.action());
         var actor = SessionAccess.actor(session);
         // The cookie ID may rotate on every request. The login lifetime stays fixed.
-        return activity.handle(
+        var sample = activity.snapshot(
                 actor,
                 session.getCreationTime(),
                 new ActivityUseCase.Command(body.action(), body.app(), body.day(), body.idle()));
+        if (sample.prompt() != null) response.setHeader("X-LifePilot-Notice", "focus:" + sample.prompt());
+        return sample.view();
     }
 }

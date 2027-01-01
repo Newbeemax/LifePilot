@@ -74,8 +74,8 @@ public final class DesktopRuntime {
                     var companion = new CompanionHost(
                             root,
                             fresh,
-                            TrayNotice::schedule,
-                            TrayNotice::clearSchedule,
+                            TrayNotice::display,
+                            TrayNotice::clear,
                             reply -> System.out.println("LIFEPILOT_COMPANION " + reply));
                     var stop = java.util.concurrent.CompletableFuture.runAsync(() -> {
                         try (var input =
@@ -92,7 +92,7 @@ public final class DesktopRuntime {
                     java.util.concurrent.CompletableFuture.anyOf(stop, database.onExit())
                             .join();
                     companion.shutdown();
-                    TrayNotice.shutdown();
+
                     TransferDialog.shutdown();
                     if (!stop.isDone()) {
                         Diagnostics.error("mysql.runtime", "DATABASE_EXITED");

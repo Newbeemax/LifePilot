@@ -11,7 +11,6 @@ import app.lifepilot.ports.reminder.ReminderRepository;
 import app.lifepilot.ports.workspace.WorkspaceRepository;
 import java.time.*;
 import java.util.*;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
@@ -26,7 +25,7 @@ public class FocusUseCase {
     private final ReminderRepository reminders;
     private final WorkspaceRepository accounts;
     private final Clock clock;
-    private final ApplicationEventPublisher events;
+
     private final FocusSignal signal = new FocusSignal();
     private Pending pending;
     private Long previousMatch;
@@ -34,7 +33,10 @@ public class FocusUseCase {
 
     private record Pending(long id, long session, Instant until) {}
 
-    public record Notice(boolean chinese) {}
+    // The activity transaction holds the same owner lock as focus replies.
+    String pendingId() {
+        return pending == null ? null : Long.toString(pending.id());
+    }
 
     public record Card(String id, String title) {}
 
@@ -45,14 +47,12 @@ public class FocusUseCase {
             ActivityRepository activity,
             ReminderRepository reminders,
             WorkspaceRepository accounts,
-            Clock clock,
-            ApplicationEventPublisher events) {
+            Clock clock) {
         this.links = links;
         this.activity = activity;
         this.reminders = reminders;
         this.accounts = accounts;
         this.clock = clock;
-        this.events = events;
     }
 
     private void close(String status) {
@@ -83,7 +83,7 @@ public class FocusUseCase {
     }
 
     /** Require both endpoints of a credited interval to belong to the same running session. */
-    Long sample(Optional<String> name, Instant now, boolean idleAllowed, boolean chinese) {
+    Long sample(Optional<String> name, Instant now, boolean idleAllowed) {
         if (name.isEmpty()) {
             reset();
             return null;
@@ -104,14 +104,15 @@ public class FocusUseCase {
         }
         current(active, now);
         observed = now;
-        if (match) close("withdrawn");
+
         boolean watched = !match && name.get().equals(links.trigger(active.task()));
+        // Opening the workspace to answer is not a reason to withdraw the question.
+        if (!watched && !name.get().equals("lifepilot.exe")) close("withdrawn");
         if (signal.observe(active.session(), now, match, watched)
                 && pending == null
                 && links.eligible(active.session(), now)) {
             long id = reminders.add(active.task(), "focus1:" + active.session(), now, now);
             pending = new Pending(id, active.session(), now.plusSeconds(300));
-            events.publishEvent(new Notice(chinese));
         }
         return credit;
     }

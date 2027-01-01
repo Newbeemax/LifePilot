@@ -260,13 +260,15 @@ pub(crate) fn monitor<R: Runtime>(app: AppHandle<R>) {
     let activity_host = app.clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_secs(5));
-        if activity_host.get_webview_window("main").is_none() {
+        let Some(window) = activity_host.get_webview_window("main") else {
             break;
-        }
+        };
+        let background =
+            !window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false);
         let chinese = activity_host
             .try_state::<Controls<R>>()
             .is_some_and(|m| m.chinese.load(Ordering::Relaxed));
-        tauri::async_runtime::block_on(backend::sample_if_enabled(chinese));
+        tauri::async_runtime::block_on(backend::sample_if_enabled(chinese, background));
     });
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_secs(30));

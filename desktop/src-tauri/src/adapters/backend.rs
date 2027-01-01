@@ -107,24 +107,29 @@ pub(crate) async fn login(credentials: Value, runtime: HostRuntime) -> Result<Va
 }
 
 // WebView timers may be suspended in the tray. A session owns its own polling switch.
-pub(crate) async fn sample_if_enabled(chinese: bool) {
-    let enabled = SESSION
-        .read()
-        .await
-        .as_ref()
-        .is_some_and(|s| s.sampling.load(std::sync::atomic::Ordering::Acquire));
-    if !enabled {
+pub(crate) async fn sample_if_enabled(chinese: bool, background: bool) {
+    let Some(session) = SESSION.read().await.clone() else {
+        return;
+    };
+    if !session.sampling.load(std::sync::atomic::Ordering::Acquire) {
         return;
     }
     let action = if chinese { "tick_zh" } else { "tick" };
-    if let Err("UNAVAILABLE") = tasks(WorkspaceRequest::Activity(json!({"action":action}))).await {
+    if let Err("UNAVAILABLE") = exchange(
+        session,
+        WorkspaceRequest::Activity(json!({"action":action})),
+        background,
+    )
+    .await
+    {
+        companion::check_in(None, false, 0);
         crate::diagnostics::host("activity.sample", "UNAVAILABLE");
     }
 }
 
 pub(crate) async fn tasks(call: WorkspaceRequest) -> Result<Value> {
     let session = SESSION.read().await.clone().ok_or("UNAUTHENTICATED")?;
-    exchange(session, call).await
+    exchange(session, call, false).await
 }
 
 // Claim and select the original session together. A new login cannot inherit a pending click.
@@ -134,15 +139,20 @@ pub(crate) async fn answer(number: u64, action: &'static str) -> Result<()> {
         let session = guard.as_ref().ok_or("STALE")?.clone();
         (session, companion::claim(number, action).ok_or("STALE")?)
     };
-    exchange(
-        session,
-        WorkspaceRequest::Reminder(json!({"action":action,"id":id})),
-    )
-    .await
-    .map(|_| ())
+    let request = json!({"action":action,"id":id});
+    let call = if matches!(action, "correct" | "dismiss") {
+        WorkspaceRequest::Focus(request)
+    } else {
+        WorkspaceRequest::Reminder(request)
+    };
+    exchange(session, call, false).await.map(|_| ())
 }
 
-async fn exchange(session: Arc<Session>, call: WorkspaceRequest) -> Result<Value> {
+async fn exchange(
+    session: Arc<Session>,
+    call: WorkspaceRequest,
+    background: bool,
+) -> Result<Value> {
     // The first list request can invalidate the login cookie. Serialize each
     // exchange, including cookie rotation, without blocking a different login.
     let generation = companion::generation();
@@ -190,6 +200,17 @@ async fn exchange(session: Arc<Session>, call: WorkspaceRequest) -> Result<Value
     let mut current = SESSION.write().await;
     let data = session.finish(&mut current, result)?;
     match &call {
+        WorkspaceRequest::Activity(args)
+            if matches!(args["action"].as_str(), Some("tick" | "tick_zh")) =>
+        {
+            companion::check_in(delivery.as_deref(), background, generation);
+        }
+        WorkspaceRequest::Activity(args) if args["action"] != "view" => {
+            companion::check_in(None, false, generation)
+        }
+        WorkspaceRequest::Focus(args) if args["action"] != "get" => {
+            companion::check_in(None, false, generation)
+        }
         WorkspaceRequest::Reminder(args) => {
             let action = args["action"].as_str().unwrap_or_default();
             companion::route(

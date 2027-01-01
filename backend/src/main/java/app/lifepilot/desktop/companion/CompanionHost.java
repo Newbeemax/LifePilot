@@ -4,17 +4,23 @@ import app.lifepilot.diagnostics.Diagnostics;
 import java.awt.*;
 import java.io.IOException;
 import java.nio.file.*;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javax.swing.*;
 
 /** One controller per desktop runtime. Only the Swing event thread owns windows and timers. */
 public final class CompanionHost {
     private final Path preferences;
-    private final Consumer<Boolean> fallback;
+    private final BooleanSupplier allowed;
+    private boolean suspended;
+    private long lastPulse;
+    private long fallbackUntil;
+    private final BiConsumer<Boolean, Boolean> fallback;
     private final Runnable clearFallback;
     private final Consumer<String> reply;
     private final Timer animator = new Timer(110, e -> render());
-    private final Timer maintenance = new Timer(1000, e -> maintain());
+    private final Timer maintenance = new Timer(1000, e -> pulse());
     private CompanionSurface surface;
     private Swallow bird;
     private JWindow panel;
@@ -25,7 +31,22 @@ public final class CompanionHost {
     private boolean signedIn, visible, still, chinese, muted, focused, welcome, stopped;
 
     public CompanionHost(
-            Path root, boolean fresh, Consumer<Boolean> fallback, Runnable clearFallback, Consumer<String> reply) {
+            Path root,
+            boolean fresh,
+            BiConsumer<Boolean, Boolean> fallback,
+            Runnable clearFallback,
+            Consumer<String> reply) {
+        this(root, fresh, fallback, clearFallback, reply, new NotificationGate());
+    }
+
+    CompanionHost(
+            Path root,
+            boolean fresh,
+            BiConsumer<Boolean, Boolean> fallback,
+            Runnable clearFallback,
+            Consumer<String> reply,
+            BooleanSupplier allowed) {
+        this.allowed = allowed;
         preferences = root.resolve("companion.txt");
         this.fallback = fallback;
         this.clearFallback = clearFallback;
@@ -69,7 +90,7 @@ public final class CompanionHost {
             } catch (RuntimeException | AWTError error) {
                 Diagnostics.warning("companion.window", "DISPLAY_FAILED");
                 dispose();
-                if (command.startsWith("offer ") && signedIn && !muted) fallback.accept(chinese);
+                if (command.startsWith("offer ") && signedIn && !muted && allowed.getAsBoolean()) anonymous(command);
             }
         });
     }
@@ -115,7 +136,8 @@ public final class CompanionHost {
                 if (welcome) {
                     welcome = false;
                     save();
-                    if (!muted && surface != null && content == null) open("welcome", null);
+                    if (!muted && !suspended && surface != null && content == null && allowed.getAsBoolean())
+                        open("welcome", null);
                 }
                 render();
             }
@@ -128,8 +150,12 @@ public final class CompanionHost {
                 if (ticket != null) close();
             }
             default -> {
-                if (!muted && command.matches("offer (plan|later|suggestion) [1-9][0-9]{0,19}")) {
-                    if (surface == null) fallback.accept(chinese);
+                if (!muted
+                        && !suspended
+                        && command.matches("offer (plan|later|suggestion|check) [1-9][0-9]{0,19}")
+                        && allowed.getAsBoolean()) {
+                    clearFallback.run();
+                    if (surface == null) anonymous(command);
                     else {
                         var parts = command.split(" ");
                         open(parts[1], parts[2]);
@@ -147,10 +173,12 @@ public final class CompanionHost {
         if (surface == null) {
             bird = new Swallow();
             surface = new CompanionSurface(preferences.getParent(), bird, this::click, this::position);
-            surface.visible(true);
+            suspended = !allowed.getAsBoolean();
+            surface.visible(!suspended);
+            lastPulse = System.currentTimeMillis();
             maintenance.start();
         }
-        if (still) animator.stop();
+        if (still || suspended) animator.stop();
         else animator.start();
         render();
     }
@@ -196,12 +224,17 @@ public final class CompanionHost {
         var owner = panel;
         panel.setContentPane(new Bubble(content, chinese, still, choice -> {
             if (owner != panel) return;
+            if (!allowed.getAsBoolean() || stale()) {
+                close();
+                return;
+            }
             var key = ticket;
             close();
             switch (choice) {
                 case "motion", "hide" -> handle(choice);
                 case "open" -> reply.accept("open");
-                case "plan", "smaller", "later", "reject" -> reply.accept(choice + " " + key);
+                case "plan", "smaller", "later", "reject", "correct", "dismiss", "task" ->
+                    reply.accept(choice + " " + key);
                 default -> {} // Closing or timing out never records feedback.
             }
         }));
@@ -219,8 +252,51 @@ public final class CompanionHost {
         panel.setLocation(CompanionSurface.clamp(new Point(x, y), panel.getSize(), new Rectangle[] {area}));
     }
 
+    private void anonymous(String command) {
+        try {
+            fallback.accept(chinese, command.startsWith("offer check "));
+            fallbackUntil = System.currentTimeMillis() + 8100;
+            lastPulse = System.currentTimeMillis();
+            maintenance.start();
+        } catch (RuntimeException | AWTError failure) {
+            Diagnostics.warning("companion.fallback", "NOTICE_FAILED");
+        }
+    }
+
+    // Timers can resume late after sleep. Discard old UI without generating a reply.
+    private boolean stale() {
+        long now = System.currentTimeMillis();
+        return now < lastPulse || now - lastPulse > 3500;
+    }
+
+    private void pulse() {
+        try {
+            maintain();
+        } catch (RuntimeException | AWTError problem) {
+            Diagnostics.warning("companion.window", "MAINTENANCE_FAILED");
+            dispose();
+        }
+    }
+
     private void maintain() {
+        if (surface == null && System.currentTimeMillis() >= fallbackUntil) {
+            maintenance.stop();
+            return;
+        }
+        boolean blocked = !allowed.getAsBoolean();
+        if (blocked || stale()) {
+            clearFallback.run();
+            if (panel != null) close();
+        }
+        lastPulse = System.currentTimeMillis();
         if (surface == null) return;
+        if (suspended != blocked) {
+            suspended = blocked;
+            surface.visible(!blocked);
+            if (blocked || still) animator.stop();
+            else animator.start();
+        }
+        if (blocked) return;
         surface.keepVisible();
         if (panel == null) return;
         long elapsed = System.nanoTime() - opened;
@@ -238,6 +314,9 @@ public final class CompanionHost {
     private void dispose() {
         animator.stop();
         maintenance.stop();
+        clearFallback.run();
+        suspended = false;
+        fallbackUntil = 0;
         close();
         if (surface != null) surface.dispose();
         surface = null;

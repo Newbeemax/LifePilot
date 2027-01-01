@@ -244,8 +244,7 @@ class WorkspaceIT {
     app.lifepilot.ports.focus.FocusRepository links;
 
     private app.lifepilot.application.activity.FocusUseCase focus(Clock clock) {
-        return new app.lifepilot.application.activity.FocusUseCase(
-                links, activity, reminders, owners, clock, event -> {});
+        return new app.lifepilot.application.activity.FocusUseCase(links, activity, reminders, owners, clock);
     }
 
     @Test
@@ -302,7 +301,10 @@ class WorkspaceIT {
         ticks.accept(1);
         var card = focus.handle(actor, "poll", null, null).card();
         assertThat(card.title()).isEqualTo("Report");
+        var tick = new app.lifepilot.application.activity.ActivityUseCase.Command("tick", null, null, null);
+        assertThat(samples.snapshot(actor, 1, tick).prompt()).isEqualTo(card.id());
         focus.handle(actor, "correct", card.id(), null);
+        assertThat(samples.snapshot(actor, 1, tick).prompt()).isNull();
         assertThatThrownBy(() -> focus.handle(actor, "dismiss", card.id(), null))
                 .isInstanceOf(TaskUseCase.Conflict.class);
         current.set("editor.exe");
@@ -356,6 +358,7 @@ class WorkspaceIT {
             Boolean permit = action.equals("start") ? Boolean.TRUE : null;
             controller.handle(
                     http,
+                    new org.springframework.mock.web.MockHttpServletResponse(),
                     new app.lifepilot.api.activity.ActivityController.Request(
                             action,
                             action.equals("exclude") ? "PRIVATE-FIXTURE.EXE" : null,

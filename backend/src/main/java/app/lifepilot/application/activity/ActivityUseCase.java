@@ -42,6 +42,15 @@ public class ActivityUseCase {
 
     public record View(boolean running, boolean idle, String day, Set<String> excluded, List<Row> totals) {}
 
+    public record Snapshot(View view, String prompt) {}
+
+    /** Capture the current anonymous prompt inside the transaction that recorded the sample. */
+    public Snapshot snapshot(TaskUseCase.Actor actor, long login, Command cmd) {
+        View result = handle(actor, login, cmd);
+        boolean tick = "tick".equals(cmd.action()) || "tick_zh".equals(cmd.action());
+        return new Snapshot(result, tick && result.running() && result.idle() ? focus.pendingId() : null);
+    }
+
     public View handle(TaskUseCase.Actor actor, long login, Command cmd) {
         var zone = accounts.lockOwned(actor.account())
                 .orElseThrow(WorkspaceUseCase.AccessDenied::new)
@@ -65,7 +74,7 @@ public class ActivityUseCase {
                 var sample = source.read(rights.idle())
                         .flatMap(ActivityTimeline::executable)
                         .filter(app -> !excluded.contains(app));
-                var match = focus.sample(sample, now, rights.idle(), "tick_zh".equals(cmd.action()));
+                var match = focus.sample(sample, now, rights.idle());
                 timeline.observe(now, zone, sample, excluded).forEach(i -> repo.record(i, match));
             } else timeline.reset();
             return new View(rights.running(), rights.idle(), today.toString(), Set.of(), List.of());

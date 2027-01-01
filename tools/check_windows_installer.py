@@ -66,6 +66,10 @@ def verify(setup, previous=None):
             fixture.env.pop(name, None)
         fixture.verify(True)
         if previous:
+            # Local companion state belongs to this device, outside the installation.
+            prefs = {"companion.txt": b"hide still", "companion-position.txt": b"0 0 26 54"}
+            for name, value in prefs.items():
+                (fixture.home / name).write_bytes(value)
             original = fingerprint(target)
             store = (fixture.home / "store.id").read_bytes()
             login = fingerprint(fixture.home / "secrets")
@@ -87,6 +91,10 @@ def verify(setup, previous=None):
                 raise RuntimeError("Upgrade replaced the database or login")
             print("Interrupted upgrade recovered and new version installed", flush=True)
         fixture.verify(False)
+        if previous:
+            if any((fixture.home / name).read_bytes() != value for name, value in prefs.items()):
+                raise RuntimeError("Upgrade or restart changed the companion preferences")
+            print("Companion position, visibility and motion preferences preserved")
         print("Bundled runtime and restart verified")
 
 

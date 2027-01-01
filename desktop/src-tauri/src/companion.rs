@@ -14,6 +14,7 @@ struct Offer {
     number: u64,
     prompt: String,
     suggested: bool,
+    check_in: bool,
     issued: Instant,
 }
 
@@ -21,11 +22,15 @@ impl Offer {
     fn permits(&self, number: u64, action: &str) -> bool {
         self.number == number
             && self.issued.elapsed() < Duration::from_secs(300)
-            && match action {
-                "plan" | "smaller" => true,
-                "later" => !self.suggested,
-                "reject" => self.suggested,
-                _ => false,
+            && if self.check_in {
+                matches!(action, "task" | "correct" | "dismiss")
+            } else {
+                match action {
+                    "plan" | "smaller" => true,
+                    "later" => !self.suggested,
+                    "reject" => self.suggested,
+                    _ => false,
+                }
             }
     }
 }
@@ -35,6 +40,7 @@ struct Link<W = ChildStdin> {
     output: Option<W>,
     active: bool,
     serial: u64,
+    last_check: Option<u64>,
     offer: Option<Offer>,
 }
 
@@ -43,6 +49,7 @@ static LINK: Mutex<Link> = Mutex::new(Link {
     output: None,
     active: false,
     serial: 0,
+    last_check: None,
     offer: None,
 });
 
@@ -90,6 +97,7 @@ pub(crate) fn send(line: &'static str) -> bool {
     match line {
         "login" | "logout" => {
             link.active = line == "login";
+            link.last_check = None;
             link.offer = None;
         }
         "en" | "zh" => {}
@@ -112,6 +120,13 @@ pub(crate) fn available() -> bool {
 pub(crate) fn generation() -> u64 {
     LINK.lock().map_or(0, |link| link.generation)
 }
+pub(crate) fn check_in(hint: Option<&str>, background: bool, started: u64) {
+    if let Ok(mut link) = LINK.lock() {
+        let current = link.generation == started;
+        link.check_in(hint, background && current);
+    }
+}
+
 pub(crate) fn route(data: &Value, delivery: Option<&str>, background: bool, started: u64) {
     if let Ok(mut link) = LINK.lock() {
         let current = link.generation == started;
@@ -120,6 +135,49 @@ pub(crate) fn route(data: &Value, delivery: Option<&str>, background: bool, star
 }
 
 impl<W: Write> Link<W> {
+    // Every sample can revoke a card. The same prompt never reappears after a focus change.
+    fn check_in(&mut self, hint: Option<&str>, background: bool) {
+        if !self.active || self.output.is_none() {
+            return;
+        }
+        let id = hint
+            .and_then(|value| value.strip_prefix("focus:"))
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|id| *id > 0);
+        if self
+            .offer
+            .as_ref()
+            .is_some_and(|o| o.check_in && (!background || id != self.last_check))
+        {
+            self.offer = None;
+            self.write("withdraw");
+        }
+        let Some(prompt) = id else { return };
+        if self.last_check == Some(prompt) {
+            return;
+        }
+        self.last_check = Some(prompt);
+        if !background
+            || self
+                .offer
+                .as_ref()
+                .is_some_and(|o| !o.check_in && o.issued.elapsed() < Duration::from_secs(300))
+        {
+            return;
+        }
+        self.serial = self.serial.saturating_add(1);
+        let number = self.serial;
+        if self.write(&format!("offer check {number}")) {
+            self.offer = Some(Offer {
+                number,
+                prompt: prompt.to_string(),
+                check_in: true,
+                suggested: false,
+                issued: Instant::now(),
+            });
+        }
+    }
+
     /// Called with the login and its rotating cookie still locked. Only a fresh delivery
     /// header from the private service can originate an alert. Ordinary polls never replay it.
     fn route(&mut self, data: &Value, delivery: Option<&str>, background: bool) {
@@ -133,6 +191,9 @@ impl<W: Write> Link<W> {
         }
         self.write("live");
         let id = data["card"]["id"].as_str();
+        if background && id.is_none() && self.offer.as_ref().is_some_and(|o| o.check_in) {
+            return;
+        }
         if !background
             || self
                 .offer
@@ -160,6 +221,7 @@ impl<W: Write> Link<W> {
                 number,
                 prompt: prompt.into(),
                 suggested: kind == "suggestion",
+                check_in: false,
                 issued: Instant::now(),
             });
         }
@@ -174,6 +236,7 @@ pub(crate) enum Refresh {
     Poll,
     Changed,
     Plan,
+    Tasks,
     Activity,
 }
 
@@ -183,6 +246,7 @@ pub(crate) fn refresh<R: Runtime>(app: &AppHandle<R>, what: Refresh) {
         let script = match what {
             Refresh::Poll => "window.dispatchEvent(new Event('lp-reminder-poll'))",
             Refresh::Changed => "window.dispatchEvent(new Event('lp-companion-change'))",
+            Refresh::Tasks => "window.dispatchEvent(new Event('lp-companion-tasks'))",
             Refresh::Plan => "window.dispatchEvent(new Event('lp-companion-plan'))",
             Refresh::Activity => "window.dispatchEvent(new Event('lp-activity-paused'))",
         };
@@ -194,9 +258,11 @@ pub(crate) fn refresh<R: Runtime>(app: &AppHandle<R>, what: Refresh) {
 
 fn response(line: &str) -> Option<(&'static str, u64)> {
     let (verb, key) = line.split_once(' ')?;
-    let action = ["later", "reject", "smaller", "plan"]
-        .into_iter()
-        .find(|a| *a == verb)?;
+    let action = [
+        "later", "reject", "smaller", "plan", "task", "correct", "dismiss",
+    ]
+    .into_iter()
+    .find(|a| *a == verb)?;
     if key.starts_with('0') || !key.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
@@ -216,10 +282,17 @@ pub(crate) fn receive<R: Runtime>(app: &AppHandle<R>, line: &[u8]) {
     };
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
-        if action == "plan" {
+        if matches!(action, "plan" | "task") {
             if claim(number, action).is_some() {
                 tray::reveal(&handle);
-                refresh(&handle, Refresh::Plan);
+                refresh(
+                    &handle,
+                    if action == "plan" {
+                        Refresh::Plan
+                    } else {
+                        Refresh::Tasks
+                    },
+                );
             }
             return;
         }
@@ -244,10 +317,12 @@ mod tests {
             active: true,
             output: Some(Vec::new()),
             serial: 7,
+            last_check: None,
             offer: Some(Offer {
                 number: 7,
                 prompt: "128".into(),
                 suggested: false,
+                check_in: false,
                 issued: Instant::now(),
             }),
         }
@@ -272,6 +347,32 @@ mod tests {
         l.route(&card, Some("suggestion"), true);
         l.route(&serde_json::json!({"muted":true}), None, true);
         assert!(l.claim(9, "smaller").is_none());
+    }
+    #[test]
+    fn check_in_is_anonymous_scoped_and_cancelled_when_evidence_disappears() {
+        let mut l = link();
+        l.check_in(Some("focus:400"), true);
+        assert_eq!(l.serial, 7);
+        assert!(l.claim(7, "correct").is_none());
+        l.offer = None;
+        l.check_in(Some("focus:401"), false);
+        l.check_in(Some("focus:401"), true);
+        assert!(l.offer.is_none());
+        l.check_in(Some("focus:402"), true);
+        l.check_in(Some("focus:402"), true);
+        assert_eq!(
+            l.output.as_deref(),
+            Some(
+                &b"offer check 8
+"[..]
+            )
+        );
+        assert!(l.claim(8, "smaller").is_none());
+        l.check_in(None, true);
+        assert!(l.claim(8, "dismiss").is_none());
+        l.check_in(Some("focus:403"), true);
+        assert_eq!(l.claim(9, "correct"), Some("403".into()));
+        assert!(l.claim(9, "correct").is_none());
     }
     #[test]
     fn only_current_ticket_can_act_once() {
