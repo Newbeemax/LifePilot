@@ -4,10 +4,15 @@ import java.time.*;
 import java.util.Objects;
 
 /** One reference clock per preview. Calendar offsets and elapsed minutes have different DST semantics. */
-public record PlanningContext(Instant reference, ZoneId zone) {
+public record PlanningContext(Instant reference, ZoneId zone, int horizon) {
+    public PlanningContext(Instant reference, ZoneId zone) {
+        this(reference, zone, 7);
+    }
+
     public PlanningContext {
         Objects.requireNonNull(reference);
         Objects.requireNonNull(zone);
+        if (horizon < 1 || horizon > 28) throw new IllegalArgumentException();
     }
 
     public LocalDate today() {
@@ -15,7 +20,7 @@ public record PlanningContext(Instant reference, ZoneId zone) {
     }
 
     public boolean includes(LocalDate day) {
-        return !day.isBefore(today()) && day.isBefore(today().plusDays(7));
+        return !day.isBefore(today()) && day.isBefore(today().plusDays(horizon));
     }
 
     public ZonedDateTime afterMinutes(int minutes) {

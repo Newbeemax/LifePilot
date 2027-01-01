@@ -55,7 +55,7 @@ public final class GoalSpec {
                         default -> throw new IllegalArgumentException();
                     };
             if (advice.choices().size() != count
-                    || !Set.of("model", "template", "rule").contains(advice.source()))
+                    || !Set.of("model", "template", "rule", "gpt", "gpt_week").contains(advice.source()))
                 throw new IllegalArgumentException();
             for (var c : advice.choices()) {
                 safe(c.name());
@@ -70,6 +70,18 @@ public final class GoalSpec {
         }
 
         public static Route checked(Route route, Choice selected) {
+            if (route.steps().size() > 8) throw new IllegalArgumentException();
+            return checked(route, selected, selected.minutes());
+        }
+        // A trial time limits local starter exercises, not the length of a full cloud study session.
+        public static Route checkedPlan(Route route, Choice selected, int days) {
+            if (days > 0
+                    ? route.steps().size() != days
+                    : route.steps().size() < 2 || route.steps().size() > 8) throw new IllegalArgumentException();
+            return checked(route, selected, 1439);
+        }
+
+        private static Route checked(Route route, Choice selected, int maxMinutes) {
             if (route.stages().size() < 2
                     || route.stages().size() > 4
                     || !route.stages().getFirst().equals(selected.name())) throw new IllegalArgumentException();
@@ -78,14 +90,14 @@ public final class GoalSpec {
                 safe(stage);
                 if (!seen.add(stage.strip().toLowerCase(Locale.ROOT))) throw new IllegalArgumentException();
             }
-            if (route.steps().isEmpty() || route.steps().size() > 8) throw new IllegalArgumentException();
+            if (route.steps().isEmpty() || route.steps().size() > 14) throw new IllegalArgumentException();
             seen.clear();
             for (var step : route.steps()) {
                 safe(step.title());
                 safe(step.evidence());
                 if (!seen.add(step.title().strip().toLowerCase(Locale.ROOT))
                         || step.minutes() < 1
-                        || step.minutes() > selected.minutes()
+                        || step.minutes() > maxMinutes
                         || step.label().length() > 255) throw new IllegalArgumentException();
             }
             return new Route(List.copyOf(route.stages()), List.copyOf(route.steps()));
@@ -94,8 +106,8 @@ public final class GoalSpec {
         public static Draft checked(Draft draft) {
             var mode = draft.mode();
             if (!Set.of("goal", "actions", "trial").contains(mode)
-                    || draft.steps().size() > 8
-                    || draft.hours().size() > 14
+                    || draft.steps().size() > 14
+                    || draft.hours().size() > 28
                     || mode.equals("goal") != draft.steps().isEmpty()
                     || (mode.equals("trial") && draft.steps().size() != 1)
                     || (mode.equals("goal") && !draft.hours().isEmpty())) throw new IllegalArgumentException();

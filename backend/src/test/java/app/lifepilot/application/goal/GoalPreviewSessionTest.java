@@ -18,11 +18,22 @@ class GoalPreviewSessionTest {
     private final GoalGateway gateway = mock(GoalGateway.class);
     private final UUID id = UUID.randomUUID();
     private final Clock clock = mock(Clock.class);
-    private final GoalPreviewSession session = new GoalPreviewSession(actor, store, gateway, clock);
+    private final GoalPreviewSession session = new GoalPreviewSession(actor, store, gateway, clock, null);
     private final Draft draft = new Draft("goal", "Name", "", List.of(), List.of());
 
     private Command cmd(String action, String token) {
-        return new Command(action, id, token == null ? null : UUID.fromString(token), "Name", "", 0, draft, null, null);
+        return new Command(
+                action,
+                id,
+                token == null ? null : UUID.fromString(token),
+                "Name",
+                "",
+                0,
+                draft,
+                null,
+                null,
+                null,
+                null);
     }
 
     @Test
@@ -75,5 +86,41 @@ class GoalPreviewSessionTest {
             view = session.handle(actor, cmd("poll", null));
         }
         return view;
+    }
+
+    @Test
+    void weeklyPreviewKeepsDaysDistinctAndNeverInventsTime() {
+        var workspaces = mock(app.lifepilot.ports.workspace.WorkspaceRepository.class);
+        var plans = mock(app.lifepilot.ports.plan.PlanRepository.class);
+        var zone = ZoneId.of("UTC");
+        var today = LocalDate.of(2027, 1, 1);
+        when(workspaces.lockOwned(actor.account()))
+                .thenReturn(Optional.of(new app.lifepilot.domain.workspace.Workspace(zone, false, false)));
+        when(plans.current(any()))
+                .thenAnswer(a -> new app.lifepilot.domain.plan.DailyPlan(a.getArgument(0), 0, List.of()));
+        var service = new GoalCommitService(
+                workspaces,
+                null,
+                null,
+                null,
+                plans,
+                null,
+                Clock.fixed(today.atStartOfDay(zone).toInstant(), zone));
+        var hours = java.util.stream.IntStream.range(0, 7)
+                .mapToObj(i -> new Hours(today.plusDays(i).toString(), "09:00", "18:00"))
+                .toList();
+        var steps = java.util.stream.IntStream.range(0, 7)
+                .mapToObj(i -> new Step("Practice " + i, "Demo", 60))
+                .toList();
+        var offer = service.reviewWeek(actor, null, new Draft("actions", "Java", "Review", steps, hours));
+        assertThat(offer.slots())
+                .extracting(Slot::day)
+                .containsExactlyElementsOf(hours.stream().map(Hours::day).toList());
+        assertThat(service.reviewWeek(actor, null, new Draft("actions", "Java", "Review", steps, hours.subList(0, 2)))
+                        .slots())
+                .hasSize(2);
+        assertThat(service.reviewWeek(actor, null, new Draft("actions", "Java", "Review", steps, List.of()))
+                        .slots())
+                .isEmpty();
     }
 }

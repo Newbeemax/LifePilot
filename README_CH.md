@@ -24,6 +24,31 @@ LifePilot 是一款 Windows 桌面助手。写下今天想做的事，告诉它�
 
 你也可以关着 AI 使用 LifePilot。把任务一行一条写下来，照样能安排时间、设置提醒。
 
+## v0.1.14 本地测试版 · 使用 ChatGPT 生成方案
+
+上方 GitHub 下载仍指向 v0.1.11 RC 1。以下步骤适用于本地构建的 v0.1.14。只使用 ChatGPT 时，安装完成页可跳过 Docker 和 Qwen。
+
+1. 登录本地工作区，在任务页打开 **AI 模型 → OpenAI · ChatGPT → 使用 ChatGPT 登录**。在系统浏览器核对应用名称和授权范围。请勿在 LifePilot 输入 ChatGPT 密码或 API Key。
+2. 选择账户可用的等级或具体型号，点击 **设为默认**。初始默认是本地 Qwen。**测试连接** 只刷新模型目录，真实推理需在目标建议中验证。
+3. 在 **目标建议** 中输入「我想学 Java，每天可以投入 20 分钟」。检查输入、限制与模型，再点 **获取建议**。选择方向后点 **用 ChatGPT 展开方案**。这两步分别使用会员额度，重新生成会额外调用。检查行动和预计时间，预览后自主确认保存。
+4. 在 **AI 模型** 中断开连接。若网络故障导致远端撤销失败，请在 ChatGPT 设置中检查授权。更换设备后需要重新授权。
+
+仅目标建议可使用 ChatGPT。登录和模型目录请求不包含目标内容。推理时仅提供本次输入、限制及展开时所选的方向，不上传活动记录、数据库或已有日程。任务草稿、时间识别、排程和提醒沿用原流程。云端失败时不会自动切换模型。取消预览无法撤回已提交的请求，已发生的用量仍可能计入会员额度。
+
+展开「明天开始，两周备考 PTE，每晚 19:00–21:00」后，核对 14 项练习和建议时段。点击 **预览** 查看日期、起止时间、练习与验收要求。**确认保存并排期** 一次写入所有已排时段。已有步骤可在 **每日计划 → 跨日排程** 分配日期、每次时长和重复天数，无需再次请求 GPT。
+
+等级为应用内分类，可用性取决于官方目录。自动模式仅在快速、标准、深度中选择。用量数字只统计本次运行收到的完成事件，会员实际额度以 ChatGPT 为准。[官方会员授权说明](https://developers.openai.com/siwc/quickstart)
+
+```mermaid
+flowchart LR
+ A[目标与限制] --> B{用户选择}
+ B --> C[本机 Qwen]
+ B --> D[ChatGPT 会员授权]
+ C --> E[本地校验与编辑]
+ D --> E
+ E --> F[本地排程与确认保存]
+```
+
 ## 在 Windows 上体验
 
 运行上方下载的安装包。内置 Java 21 和 MySQL 8.4，缺少 WebView2 时需要联网安装。本地 AI 可选，需单独配置。
@@ -101,8 +126,8 @@ Windows 安装版右上角的柱状图打开**本地活动**。记录默认关�
 
 在 **任务 → 目标建议** 输入“我想学 Java”。启用本机 AI 扩展后，点击 **获取建议**，比较方向、首次试做和核验方式。也可以直接选择 **手动填写**，无需启动模型。
 
-- 可以只保存目标、试做一项独立任务，或保存当前阶段及最多八项行动。行动名称和核验说明一起保存。原始对话、估时和后续阶段仅用于预览。
-- 按需填写从今天起七天内的空档。已有安排保持原位，放不下的行动会列为暂不排期。保存行动后，按日期依次点击 **确认当天**。关闭窗口会保留已保存的任务和已确认的日期。
+- 可以只保存目标、试做一项独立任务，或保存当前阶段及最多 14 项行动。行动名称和核验说明一起保存。原始对话、估时和后续阶段仅用于预览。
+- 未来 28 天内的可用时段支持批量和逐日修改。已有安排保持原位，放不下的行动会列为暂不排期。可一次确认排期，也可先保存行动再按日期确认。
 - 在 **继续已有目标** 中选择目标，可再添加一个阶段。每个阶段是一项主任务，只有行动参与排程。任务完成情况由用户确认。
 
 ### 主子任务与每日计划
@@ -134,7 +159,7 @@ flowchart LR
     AI --> Model["Ollama / Qwen3.5-4B"]
 ```
 
-**目标建议**　[目标面板](desktop/src/app/goals/GoalPlanner.tsx) 只把提交的文字交给[本机推荐服务](ai-service/app/recommendation/service.py)。选定方向后再展开行动。[预览会话](backend/src/main/java/app/lifepilot/application/goal/GoalPreviewSession.java) 有效期为十分钟，重新预览会替换令牌。[保存服务](backend/src/main/java/app/lifepilot/application/goal/GoalCommitService.java) 按天复核版本、任务和时段，复用已保存的行动编号。模型无法直接写入计划。
+**目标建议**　[目标面板](desktop/src/app/goals/GoalPlanner.tsx) 在本机模式下把提交的文字交给[本机推荐服务](ai-service/app/recommendation/service.py)。选定方向后再展开行动。[预览会话](backend/src/main/java/app/lifepilot/application/goal/GoalPreviewSession.java) 有效期为十分钟，重新预览会替换令牌。[保存服务](backend/src/main/java/app/lifepilot/application/goal/GoalCommitService.java) 按天复核版本、任务和时段，复用已保存的行动编号。模型无法直接写入计划。
 
 **每日计划**
 
@@ -209,7 +234,7 @@ python -m unittest discover -s tools -p test_git_checks.py
 安装包验收使用临时账户和独立资料库。先退出桌面应用并停止已有 AI 扩展，确保本机端口空闲。追加 `--live` 可验证本地模型，需要 Docker 和已准备的模型卷。
 
 ```powershell
-python tools/check_goal_flow.py .local/installers/LifePilot-0.1.11-win-x64-AI1-Setup.exe
+python tools/check_goal_flow.py .local/installers/LifePilot-0.1.14-win-x64-Setup.exe
 ```
 
 ## 技术文档

@@ -8,8 +8,12 @@ import {
   type View,
 } from "../../platform/goals";
 import { useLanguage } from "../../shared/language";
-import { WeekEditor, WeekSummary } from "./Week";
+import { propose } from "./propose";
+import { TimeWindows } from "./TimeWindows";
+import { WeekSummary } from "./Week";
 import "./goals.css";
+import { ProviderPanel } from "./ProviderPanel";
+import { useProvider, useCloudError } from "./provider";
 
 type Props = {
   seed: string;
@@ -17,22 +21,37 @@ type Props = {
   close: () => void;
   saved: () => void;
   expired: () => void;
+  openDay?: ((day: string) => void) | undefined;
   handoff: (note: string) => void;
 };
 const blank = () => ({ title: "", evidence: "", minutes: 10, selected: true });
 const singleLine = (s: string) => s.replace(/\s+/gu, " ").trim().slice(0, 255);
 
 /** Local edits do not mutate a server offer. Previewing again rotates its confirmation token. */
-export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Props) {
+export function GoalPlanner({
+  seed,
+  zone,
+  close,
+  saved,
+  expired,
+  handoff,
+  openDay,
+}: Props) {
   const { text: l } = useLanguage();
   const modal = useRef<HTMLDialogElement>(null);
   const client = useRef<GoalService | null>(null);
   const [note, setNote] = useState(seed);
   const [detail, setDetail] = useState("");
+  const provider = useProvider(note + " " + detail);
+  const cloud = provider.provider === "gpt";
+  const cloudError = useCloudError();
+
   const [linked, link] = useState<Goal>();
   const [catalog, setCatalog] = useState<Goal[]>([]);
   const [cursor, setCursor] = useState("");
   const [result, setResult] = useState<View>();
+  const weekly = result?.source === "gpt_week";
+  const fromGPT = weekly || result?.source === "gpt";
   const [busy, wait] = useState("");
   const [error, fail] = useState("");
   const [edit, editing] = useState(false);
@@ -44,7 +63,7 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
   const [page, setPage] = useState<"note" | "choose" | "edit" | "review" | "saved">(
     "note",
   );
-  const writing = busy === "day" || busy === "save";
+  const writing = busy === "day" || busy === "save" || busy === "schedule";
   const message = (e: unknown) => {
     const code = e instanceof Error ? e.message : "";
     if (["FORBIDDEN", "UNAUTHENTICATED"].includes(code)) expired();
@@ -111,11 +130,22 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
     wait(action);
     fail("");
     try {
-      const reply = await api.send(action, fields);
+      const reply = await api.send(
+        action,
+        action === "start" && cloud ? { ...fields, model: provider.model?.slug } : fields,
+      );
       if (client.current !== api) return;
       if (reply.status === "catalog") {
         setCatalog((old) => [...old, ...reply.catalog]);
         setCursor(reply.cursor);
+        return;
+      }
+      if (cloud && ["start", "choose"].includes(action))
+        void provider.manage("gptStatus");
+      if (reply.status === "gptError") {
+        if (action === "choose" && result) setResult({ ...result, token: reply.token });
+        else reset();
+        fail(cloudError(reply.source));
         return;
       }
       setResult(reply);
@@ -140,7 +170,7 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
         setStage(reply.stages[0] ?? "");
         setSteps(reply.steps.map((s) => ({ ...s, selected: true })));
         setMode("actions");
-        setHours([]);
+        setHours(propose(zone, combined, reply.steps.length));
         show("edit");
         return;
       }
@@ -172,6 +202,7 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
       minutes: s.minutes,
     }));
   const chosen = mode === "goal" ? [] : selected;
+  const total = chosen.reduce((sum, step) => sum + step.minutes, 0);
   const draft: Draft = {
     mode,
     title: mode === "trial" ? "" : title.trim(),
@@ -233,7 +264,10 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
         <p role="status">
           {writing
             ? l("正在确认…", "Confirming…")
-            : l("正在本地处理…", "Working locally…")}
+            : cloud && ["start", "choose"].includes(busy)
+              ? l("正在使用 ChatGPT 会员额度生成…", "Generating with your ChatGPT plan…")
+              : l("正在本地处理…", "Working locally…")}
+          {!writing && <button onClick={reset}>{l("取消生成", "Cancel preview")}</button>}
         </p>
       )}
       {error && (
@@ -277,12 +311,7 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
                 {l("沿用目标", "Continuing")} · {linked.title}
               </p>
             )}
-            <p>
-              {l(
-                "只将以上文字交给本机助手。不会发送日历或使用记录。",
-                "Only the text above goes to the local assistant. Your calendar and activity stay private.",
-              )}
-            </p>
+            <ProviderPanel p={provider} />
             {combined.length > 1000 && (
               <p role="alert">
                 {l("合计最多 1000 个字符。", "Use at most 1,000 characters in total.")}
@@ -297,7 +326,7 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
               </button>
               <button
                 className="gg-main"
-                disabled={!note.trim() || combined.length > 1000}
+                disabled={!provider.ready || !note.trim() || combined.length > 1000}
                 onClick={() => run("start", { text: combined, goalId: linked?.id ?? "" })}
               >
                 {l("获取建议", "Get suggestions")} <span aria-hidden="true">→</span>
@@ -348,9 +377,11 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
             ) : (
               <>
                 <p>
-                  {result.source === "model"
-                    ? l("本机模型建议", "Local model suggestions")
-                    : l("本地试做模板", "Local starter exercises")}{" "}
+                  {fromGPT
+                    ? "ChatGPT · " + provider.model?.label
+                    : result.source === "model"
+                      ? l("本机模型建议", "Local model suggestions")
+                      : l("本地试做模板", "Local starter exercises")}{" "}
                   ·{" "}
                   {l(
                     "时间为建议值，可修改。只选一个方向。",
@@ -373,7 +404,9 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
                         className="gg-main"
                         onClick={() => run("choose", { index: i, token })}
                       >
-                        {l("选择此方向", "Choose this path")}
+                        {fromGPT
+                          ? l("用 ChatGPT 展开方案", "Expand with ChatGPT")
+                          : l("选择此方向", "Choose this path")}
                       </button>
                     </section>
                   ))}
@@ -382,6 +415,15 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
             )}
             <div className="gg-bar">
               <button onClick={reset}>{l("返回", "Back")}</button>
+              {fromGPT && (
+                <button
+                  onClick={() =>
+                    run("start", { text: combined, goalId: linked?.id ?? "" })
+                  }
+                >
+                  {l("重新生成", "Regenerate")}
+                </button>
+              )}
               <button onClick={() => manual()}>
                 {l("改为手动目标", "Make a manual goal")}
               </button>
@@ -398,6 +440,7 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
                 )}
               </p>
             )}
+            {fromGPT && <small>ChatGPT · {provider.model?.label}</small>}
             {result?.stages.length ? (
               <p className="gg-route">{result.stages.join("  →  ")}</p>
             ) : null}
@@ -448,6 +491,29 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
                         "Steps follow the order shown. Limit each combined title and check to 255 characters.",
                       )}
                 </p>
+                {mode === "actions" && chosen.length > 0 && (
+                  <TimeWindows
+                    zone={zone}
+                    hours={hours}
+                    set={setHours}
+                    count={chosen.length}
+                    note={combined}
+                  />
+                )}
+                {weekly && mode === "actions" && (
+                  <div className="gg-week-info">
+                    <strong>
+                      {l("每日行动方案", "Daily actions")} · {chosen.length}{" "}
+                      {l("项", "actions")} · {total} {l("分钟", "min")}
+                    </strong>
+                    <p>
+                      {l(
+                        "按顺序每天安排一项。排不下的行动会保留为未排期。",
+                        "One action per available day, in order. Unplaced actions stay unscheduled.",
+                      )}
+                    </p>
+                  </div>
+                )}
                 {steps.map((s, i) => (
                   <section key={i} className="gg-step">
                     <div className="gg-bar">
@@ -457,7 +523,9 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
                           checked={s.selected}
                           onChange={(e) => update(i, { selected: e.target.checked })}
                         />
-                        {l("行动", "Action")} {i + 1}
+                        {weekly && mode === "actions"
+                          ? l("第 " + (i + 1) + " 天", "Day " + (i + 1))
+                          : l("行动 ", "Action ") + (i + 1)}
                       </label>
                       <button
                         onClick={() => setSteps((old) => old.filter((_, n) => n !== i))}
@@ -465,21 +533,29 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
                         {l("移除", "Remove")}
                       </button>
                     </div>
-                    <input
+                    <textarea
+                      rows={2}
                       aria-label={l("行动名称", "Action title") + " " + (i + 1)}
                       disabled={!s.selected}
                       maxLength={255}
                       value={s.title}
-                      onChange={(e) => update(i, { title: e.target.value })}
+                      onChange={(e) =>
+                        update(i, { title: e.target.value.replace(/[\r\n]+/g, " ") })
+                      }
                     />
                     <div className="gg-line">
                       <label>
                         {l("成果核验", "Check for completion")}
-                        <input
+                        <textarea
+                          rows={2}
                           disabled={!s.selected}
                           maxLength={255}
                           value={s.evidence}
-                          onChange={(e) => update(i, { evidence: e.target.value })}
+                          onChange={(e) =>
+                            update(i, {
+                              evidence: e.target.value.replace(/[\r\n]+/g, " "),
+                            })
+                          }
                         />
                       </label>
                       <label>
@@ -496,12 +572,20 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
                     </div>
                   </section>
                 ))}
-                {steps.length < 8 && (
+                {steps.length < 14 && (
                   <button onClick={() => setSteps([...steps, blank()])}>
                     ＋ {l("添加行动", "Add action")}
                   </button>
                 )}
-                <WeekEditor hours={hours} set={setHours} zone={zone} />
+                {mode === "trial" && (
+                  <TimeWindows
+                    hours={hours}
+                    set={setHours}
+                    zone={zone}
+                    count={1}
+                    note={combined}
+                  />
+                )}
               </>
             )}
             <div className="gg-bar">
@@ -531,18 +615,24 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
                 </p>
                 <p>
                   {l(
-                    "只保存所选名称与核验说明。原始对话、估时和后续阶段不会保存。排期需另行逐日确认。",
-                    "Only selected titles and checks are saved. Notes, estimates and future stages are discarded. Confirm each day separately.",
+                    "确认并排期会一次写入下方时段，未排期的行动只保存为任务。也可仅保存任务，稍后逐日确认。",
+                    "Confirm and schedule to add the times below. Unplaced actions remain tasks. You can also save without scheduling and confirm dates individually.",
                   )}
                 </p>
-                <ol>
-                  {chosen.map((s, i) => (
-                    <li key={i}>
-                      {s.title}
-                      {s.evidence && " · " + s.evidence} ({s.minutes} min)
-                    </li>
-                  ))}
-                </ol>
+                {weekly && mode === "actions" && (
+                  <strong>
+                    {l("每日排程", "Daily schedule")} · {total} {l("分钟", "min")} ·{" "}
+                    {result.slots.length}/{chosen.length} {l("已排期", "scheduled")}
+                  </strong>
+                )}
+                {result.slots.length < chosen.length && (
+                  <p className="gg-warn">
+                    {l(
+                      "有行动未排期。可返回修改时段或添加日期。",
+                      "Some actions have no slot. Edit the windows or add dates.",
+                    )}
+                  </p>
+                )}
               </>
             ) : (
               <p>
@@ -561,14 +651,40 @@ export function GoalPlanner({ seed, zone, close, saved, expired, handoff }: Prop
               {page === "review" ? (
                 <>
                   <button onClick={() => show("edit")}>{l("修改", "Edit")}</button>
-                  <button className="gg-main" onClick={() => run("save", { token })}>
-                    {l("确认保存", "Confirm & save")}
+                  {result.slots.length > 0 && (
+                    <button
+                      className="gg-main"
+                      onClick={() => run("schedule", { token })}
+                    >
+                      {l("确认保存并排期", "Confirm and schedule")} ({result.slots.length}
+                      )
+                    </button>
+                  )}
+                  <button
+                    className={result.slots.length ? "" : "gg-main"}
+                    onClick={() => run("save", { token })}
+                  >
+                    {result.slots.length
+                      ? l("仅保存，不排期", "Save without scheduling")
+                      : l("确认保存", "Confirm & save")}
                   </button>
                 </>
               ) : (
-                <button className="gg-main" onClick={close}>
-                  {l("完成", "Done")}
-                </button>
+                <>
+                  {openDay && result.confirmed.length > 0 && (
+                    <button
+                      onClick={() => {
+                        close();
+                        if (result.confirmed[0]) openDay(result.confirmed[0]);
+                      }}
+                    >
+                      {l("查看首日计划", "Open first day")}
+                    </button>
+                  )}
+                  <button className="gg-main" onClick={close}>
+                    {l("完成", "Done")}
+                  </button>
+                </>
               )}
             </div>
           </>

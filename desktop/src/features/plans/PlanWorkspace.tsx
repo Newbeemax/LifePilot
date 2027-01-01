@@ -10,6 +10,12 @@ import { PlanRow } from "./PlanRow";
 import "./plans.css";
 
 type Props = {
+  arrange?: (
+    steps: readonly Task[],
+    day: string,
+    close: () => void,
+    done: (first: string) => void,
+  ) => React.ReactNode;
   smartPlan?: (
     day: string,
     revision: number,
@@ -46,6 +52,7 @@ function expiry(e: unknown) {
 }
 /** Only the confirm action writes to MySQL. The second day is read before previewing a move. */
 export function PlanWorkspace({
+  arrange,
   smartPlan,
   initialDay,
   initialGoal,
@@ -327,6 +334,15 @@ export function PlanWorkspace({
               key={day + ":" + parent}
               title={label(parent)}
               steps={steps}
+              arrange={
+                arrange &&
+                ((selectedSteps, close) =>
+                  arrange(selectedSteps, day, close, (first) => {
+                    navigate(first);
+                    setSaved(true);
+                    onSaved?.();
+                  }))
+              }
               draft={draft}
               update={update}
             />

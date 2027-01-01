@@ -1,5 +1,48 @@
 # LifePilot  /  AI service standards  v0.1
 
+## 0.1.14 · Goal actions and daily plans
+
+ChatGPT expansion requests one exercise, duration and observable check per day for explicit goals of 2 to 14 days. A mismatched count keeps the selected direction available for manual retry. The app proposes availability in workspace time. The default window is 19:00 to 22:00, beginning tomorrow if the start time has passed. Users can change all windows, edit dates individually or clear availability.
+
+Goal previews use a separate 28-day horizon. The scheduler fits at most one complete action per date around existing commitments. Scheduling existing steps reuses each original task and creates independent subtasks only for additional repetitions. Confirmation checks day revisions and task state inside a single transaction. A conflict on any day rolls back the batch. Outcomes still require user confirmation.
+
+~~~mermaid
+flowchart LR
+ A[Goal suggestions] --> B[Daily actions]
+ C[Existing steps] --> D[Durations and repeats]
+ B --> E[Local schedule preview]
+ D --> E
+ E --> F{User decision}
+ F -->|Confirm| G[Validate and save daily plans]
+ F -->|Adjust| E
+~~~
+
+## 0.1.13 · One-week plans and validation
+
+The ChatGPT adapter recognises one-week requests in English and Chinese. Expansion requires seven distinct exercises with observable outcomes and individual time estimates. The session retains the chosen direction. The first trial duration applies only to the trial. Failed validation preserves the selection and logs a reason category. A retry requires an explicit user action.
+
+The local scheduler places at most one exercise per available date in chronological order. The preview shows total minutes and the number scheduled. Only confirmation writes tasks. A live account test covered suggestions and expansion. Offline tests covered the desktop interaction and scheduling.
+
+## 0.1.12 · Windows goal planner test build
+
+Local inference remains the default. ChatGPT plan access covers only suggestions and expansion of the selected direction. Other providers are placeholders. API keys and background inference are outside this release.
+
+~~~mermaid
+flowchart LR
+ U[Explicit generation] --> T[Tauri validation]
+ T --> J[Java session and preview]
+ J --> Q[Local Qwen]
+ J --> G[Authorised catalog and Responses API]
+ Q --> V[Validate options and actions]
+ G --> V
+ V --> R[Edit and confirm]
+ R --> S[Schedule and save locally]
+~~~
+
+- The goal_preview command carries plan controls. Rust validates actions, model slugs and response fields. The desktop Java service owns browser sign-in, the loopback callback, PKCE, ID token validation, refresh and revocation. Windows DPAPI ciphertext, host ID and preferences stay outside MySQL and migration bundles. Disconnect clears local tokens and retains registration identifiers for reauthorisation.
+- Each preview binds a single model from the authorised catalog. Users trigger suggestion and expansion separately. Only completed stream results enter local field validation. No automatic replay or fallback after cancellation, timeout or loss of access. The session counter covers received completion events.
+- Run tools/check_windows_installer.py for disconnected state and unknown model rejection. Live validation requires sign-in, model discovery, suggestions, expansion, restart recovery and rejection after disconnect.
+
 ## 0.1.9   Implementation status
 
 ### Local model
