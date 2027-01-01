@@ -50,7 +50,7 @@ class MySqlReminderRepository implements ReminderRepository {
             FROM daily_plan p JOIN plan_item i ON i.plan_id=p.id JOIN task t ON i.task_id=t.id
             WHERE p.is_current=1 AND i.start_at>=? AND i.start_at<=?
               AND t.state IN ('pending','paused','partial')
-            ORDER BY i.start_at DESC
+            ORDER BY i.estimated, i.start_at DESC, t.id
             """,
                 (r, n) ->
                         new Slot(r.getLong(1), r.getString(2), r.getString(3), time(r, 4), time(r, 5), r.getBoolean(6)),

@@ -1,6 +1,6 @@
 {
   "productName": "LifePilot",
-  "version": "0.1.8",
+  "version": "0.1.11",
   "identifier": "app.lifepilot.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",

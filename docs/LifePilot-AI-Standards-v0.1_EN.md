@@ -1,6 +1,6 @@
 # LifePilot  /  AI service standards  v0.1
 
-## 0.1.7   Implementation status
+## 0.1.9   Implementation status
 
 ### Local model
 
@@ -8,11 +8,11 @@ The optional local-model profile runs qwen3.5:4b with Ollama. Weights use a sepa
 
 ### Drafts and tool suggestions
 
-draft_api accepts a note and extract or split mode. Qwen returns titles only. Pydantic rejects blanks, duplicates and lists over eight items. app.suggest_tool remains a CLI for tool suggestions.
+The draft endpoint extracts titles in extract or split mode. POST /internal/v1/interpret returns up to eight candidates with quotes and UTF-16 offsets. Java checks the evidence and resolves dates. The model cannot access plans. app.suggest_tool remains a CLI for tool suggestions.
 
 ### Runtime and fallback
 
-Draft inference times out after 28 seconds. On failure the note remains editable with no cloud fallback. See the README for startup commands.
+Draft inference has a 28-second limit. The Java plan job waits up to 35 seconds. If inference fails or output is invalid, the note remains editable and Use lines bypasses the model. There is no cloud fallback. See the README for setup.
 
 The following sections and diagrams preserve the v0.1 design baseline. This page and the current contracts define runtime behaviour.
 

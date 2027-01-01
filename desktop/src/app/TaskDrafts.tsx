@@ -23,10 +23,12 @@ function instant(due: string) {
 
 /** A preview is local UI state. Never submit as a side effect of receiving a model response. */
 export function TaskDrafts({
+  openGoal,
   saved,
   expired,
   disabled,
 }: {
+  openGoal?: (text: string) => void;
   saved: () => void;
   expired: () => void;
   disabled: boolean;
@@ -180,6 +182,18 @@ export function TaskDrafts({
                 {l("拆解目标", "Break down a goal")}
               </button>
             </div>
+            {openGoal && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  close();
+                  openGoal(source);
+                }}
+              >
+                {l("作为长期目标探索", "Explore as a goal")}
+              </button>
+            )}
             <textarea
               aria-label={l("任务描述", "Task description")}
               value={source}

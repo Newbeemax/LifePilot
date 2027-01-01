@@ -1,7 +1,9 @@
 package app.lifepilot.api.task;
 
+import app.lifepilot.api.SessionAccess;
 import app.lifepilot.application.task.DraftPreview;
 import app.lifepilot.application.task.TaskUseCase;
+import app.lifepilot.diagnostics.Diagnostics;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -42,7 +44,8 @@ public class DraftController {
     @PostMapping("/api/v1/drafts")
     public DraftPreview.View handle(HttpServletRequest http, @Valid @RequestBody Request cmd) {
         var session = http.getSession(false);
-        var actor = TaskUseCase.Actor.require(session == null ? null : session.getAttribute("verifiedAccount"));
+        Diagnostics.action(cmd.action());
+        var actor = SessionAccess.actor(session);
         if ("confirm".equals(cmd.action())) {
             tasks.confirm(actor, cmd.items(), "split".equals(cmd.mode()));
             return new DraftPreview.View("saved");

@@ -129,7 +129,9 @@ class InfrastructureIT {
         assertThat(result.getContentAsString())
                 .contains(result.getHeader("X-Trace-Id"))
                 .doesNotContain("PRIVATE_FIXTURE");
-        assertThat(logs.getAll()).contains(result.getHeader("X-Trace-Id")).doesNotContain(TOKEN, "PRIVATE_FIXTURE");
+        assertThat(logs.getAll())
+                .contains(result.getHeader("X-Trace-Id"), "ERROR", "WARN", "INTERNAL", "operation", "failure")
+                .doesNotContain(TOKEN, "PRIVATE_FIXTURE");
     }
 
     @Test

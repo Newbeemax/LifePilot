@@ -31,6 +31,8 @@ import tools.jackson.databind.ObjectMapper;
 
 @Configuration(proxyBeanMethods = false)
 class HttpBoundary {
+    private static final org.slf4j.Logger ACCESS = LoggerFactory.getLogger("lifepilot.access");
+
     @Bean
     SecurityFilterChain security(
             HttpSecurity http,
@@ -81,33 +83,44 @@ class HttpBoundary {
                                         SecurityContextHolder.setContext(context);
                                     }
                                     chain.doFilter(request, response);
+                                } catch (ServletException | IOException | RuntimeException failure) {
+                                    MDC.put("code", "INTERNAL");
+                                    MDC.put("failure", failure.getClass().getSimpleName());
+                                    throw failure;
                                 } finally {
                                     try {
-                                        var route =
-                                                request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-                                        var logger = LoggerFactory.getLogger("lifepilot.access");
-                                        if (response.getStatus() >= 400
-                                                || !request.getRequestURI().startsWith("/actuator/health")) {
-                                            if (MDC.get("code") == null)
-                                                MDC.put("code", response.getStatus() >= 400 ? "HTTP_ERROR" : "OK");
-                                            logger.atInfo()
-                                                    .addKeyValue(
-                                                            "route", route == null ? "unmatched" : route.toString())
-                                                    .addKeyValue("status", response.getStatus())
-                                                    .addKeyValue(
-                                                            "durationMs",
-                                                            TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start))
-                                                    .log("http");
-                                        }
+                                        record(request, response.getStatus(), start);
                                     } finally {
                                         MDC.remove("traceId");
                                         MDC.remove("code");
+                                        MDC.remove("failure");
+                                        MDC.remove("action");
                                     }
                                 }
                             }
                         },
                         AnonymousAuthenticationFilter.class);
         return http.build();
+    }
+
+    // Only handler metadata is safe here. Never substitute the raw URL for an unmatched route.
+    private static void record(HttpServletRequest request, int status, long start) {
+        if ("INTERNAL".equals(MDC.get("code")) && status < 500) status = 500;
+        if (status < 400 && request.getRequestURI().startsWith("/actuator/health")) return;
+        if (status < 400) MDC.remove("action");
+        Object handler = request.getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE);
+        String operation = handler instanceof org.springframework.web.method.HandlerMethod method
+                ? method.getBeanType().getSimpleName() + "."
+                        + method.getMethod().getName()
+                : "HttpBoundary.filter";
+        var route = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        if (MDC.get("code") == null) MDC.put("code", status >= 400 ? "HTTP_ERROR" : "OK");
+        var event = status >= 500 ? ACCESS.atError() : status >= 400 ? ACCESS.atWarn() : ACCESS.atInfo();
+        event.addKeyValue("operation", operation)
+                .addKeyValue("route", route == null ? "unmatched" : route.toString())
+                .addKeyValue("status", status)
+                .addKeyValue("durationMs", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start))
+                .log("http");
     }
 
     private static boolean valid(String value, byte[] expected) {

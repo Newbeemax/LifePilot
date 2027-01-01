@@ -1,10 +1,15 @@
 package app.lifepilot.desktop;
 
+import app.lifepilot.desktop.companion.CompanionHost;
 import app.lifepilot.desktop.transfer.TransferDialog;
+import app.lifepilot.diagnostics.Diagnostics;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -37,8 +42,16 @@ public final class DesktopRuntime {
                     || !Files.isRegularFile(migrations.resolve("V001__initial.sql"))) {
                 throw new IOException("Desktop resources unavailable");
             }
+            boolean fresh = Files.notExists(root.resolve("store.id")) && Files.notExists(root.resolve("mysql"));
             try (var database = new ManagedMySql(root, mysql)) {
-                String password = database.start(migrations);
+                String password;
+                try {
+                    password = database.start(migrations);
+                } catch (Exception failure) {
+                    // Spring logging is not running yet. The native host recognises this fixed marker.
+                    System.out.println("LIFEPILOT_MYSQL_START_FAILED");
+                    throw failure;
+                }
                 var app = new SpringApplication(entry);
                 app.setRegisterShutdownHook(false);
                 app.addInitializers(ctx -> ctx.getEnvironment()
@@ -58,9 +71,18 @@ public final class DesktopRuntime {
                                         18081))));
                 try (var context =
                         app.run("--spring.profiles.active=desktop", "--spring.config.location=classpath:/")) {
+                    var companion = new CompanionHost(
+                            root,
+                            fresh,
+                            TrayNotice::schedule,
+                            TrayNotice::clearSchedule,
+                            reply -> System.out.println("LIFEPILOT_COMPANION " + reply));
                     var stop = java.util.concurrent.CompletableFuture.runAsync(() -> {
-                        try {
-                            System.in.read();
+                        try (var input =
+                                new BufferedReader(new InputStreamReader(System.in, StandardCharsets.US_ASCII))) {
+                            // The inherited pipe has one writer. Blank line and EOF retain shutdown semantics.
+                            String line;
+                            while ((line = input.readLine()) != null && !line.isEmpty()) companion.accept(line);
                         } catch (IOException ignored) {
                             // The parent closed the control pipe.
                         }
@@ -69,9 +91,13 @@ public final class DesktopRuntime {
                     System.out.println("LIFEPILOT_DESKTOP_READY");
                     java.util.concurrent.CompletableFuture.anyOf(stop, database.onExit())
                             .join();
+                    companion.shutdown();
                     TrayNotice.shutdown();
                     TransferDialog.shutdown();
-                    if (!stop.isDone()) throw new IOException("Database stopped unexpectedly");
+                    if (!stop.isDone()) {
+                        Diagnostics.error("mysql.runtime", "DATABASE_EXITED");
+                        throw new IOException("Database stopped unexpectedly");
+                    }
                 }
             }
         }

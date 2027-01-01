@@ -1,10 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BrandMark } from "../shared/ui/BrandMark";
 import { LanguageSwitch } from "../shared/ui/LanguageSwitch";
 import { useLanguage } from "../shared/language";
 import { TaskWorkspace } from "../features/tasks/TaskWorkspace";
+import { dayInZone } from "../features/plans/PlanDraft";
 import { PlanWorkspace } from "../features/plans/PlanWorkspace";
 import { tasks } from "../platform/tasks";
+import { AiPlan } from "./AiPlan";
+import { GoalPlanner } from "./goals/GoalPlanner";
 import { TaskDrafts } from "./TaskDrafts";
 import { Reminders } from "./Reminders";
 import { TaskApps, FocusPrompt } from "./TaskApps";
@@ -26,8 +29,11 @@ export function Workspace({
   const { t } = useLanguage();
   const [appTask, setAppTask] = useState<Task>();
   const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
+  const [seed, setSeed] = useState<string>();
+  const [forward, send] = useState<string>();
   const [planning, setPlanning] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [catalogVersion, setCatalogVersion] = useState(0);
   const [revision, setRevision] = useState(0);
   const started = useRef<((id: string) => void) | null>(null);
   const [goal, setGoal] = useState<string>();
@@ -39,6 +45,31 @@ export function Workspace({
     setPlanning(true);
   }
   const [target, setTarget] = useState<{ day: string; key: number }>();
+  // The native companion can start a task while this WebView is suspended.
+  useEffect(() => {
+    function sync() {
+      setCatalogVersion((n) => n + 1);
+      setRevision((n) => n + 1);
+    }
+    function viewPlan() {
+      if (document.querySelector("dialog[open]")) return;
+      // Due slots belong to the local day. Never replace an unsaved planning draft.
+      if (!dirty) {
+        setGoal(undefined);
+        setTarget((previous) => ({
+          day: dayInZone(zone),
+          key: (previous?.key ?? 0) + 1,
+        }));
+      }
+      setPlanning(true);
+    }
+    window.addEventListener("lp-companion-change", sync);
+    window.addEventListener("lp-companion-plan", viewPlan);
+    return () => {
+      window.removeEventListener("lp-companion-change", sync);
+      window.removeEventListener("lp-companion-plan", viewPlan);
+    };
+  }, [dirty, zone]);
   function refresh() {
     setRevision((n) => n + 1);
   }
@@ -95,9 +126,38 @@ export function Workspace({
       <div hidden={planning}>
         <TaskWorkspace
           drafts={(saved, disabled) => (
-            <TaskDrafts disabled={disabled} saved={saved} expired={onSessionExpired} />
+            <>
+              <TaskDrafts
+                disabled={disabled}
+                saved={saved}
+                expired={onSessionExpired}
+                openGoal={setSeed}
+              />
+              <button
+                className="draft-launch gg-launch"
+                disabled={disabled}
+                onClick={() => setSeed("")}
+              >
+                {t("目标建议")}
+              </button>
+              {seed !== undefined && (
+                <GoalPlanner
+                  zone={zone}
+                  seed={seed}
+                  saved={saved}
+                  expired={onSessionExpired}
+                  close={() => setSeed(undefined)}
+                  handoff={(note) => {
+                    send(note);
+                    setSeed(undefined);
+                    setPlanning(true);
+                  }}
+                />
+              )}
+            </>
           )}
           planSteps={planSteps}
+          catalogVersion={catalogVersion}
           started={started}
           onApps={setAppTask}
           onChange={refresh}
@@ -113,6 +173,21 @@ export function Workspace({
             key={target?.key}
             initialGoal={goal}
             chooseGoal={chooseGoal}
+            smartPlan={(day, revision, disabled, done) => (
+              <AiPlan
+                note={forward}
+                consumed={() => send(undefined)}
+                day={day}
+                zone={zone}
+                revision={revision}
+                disabled={disabled}
+                expired={onSessionExpired}
+                done={(ok) => {
+                  if (ok) setCatalogVersion((n) => n + 1);
+                  done(ok);
+                }}
+              />
+            )}
             initialDay={target?.day}
             onSaved={refresh}
             active={planning}

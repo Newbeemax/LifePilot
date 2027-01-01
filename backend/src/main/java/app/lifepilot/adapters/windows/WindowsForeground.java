@@ -1,5 +1,6 @@
 package app.lifepilot.adapters.windows;
 
+import app.lifepilot.diagnostics.Diagnostics;
 import app.lifepilot.ports.activity.Foreground;
 import com.sun.jna.*;
 import com.sun.jna.ptr.IntByReference;
@@ -33,6 +34,8 @@ public final class WindowsForeground implements Foreground {
         int GetTickCount();
     }
 
+    private final java.util.concurrent.atomic.AtomicBoolean reported = new java.util.concurrent.atomic.AtomicBoolean();
+
     private boolean idle() {
         // LASTINPUTINFO contains only its size and the last input tick, both DWORDs.
         try (var info = new Memory(8)) {
@@ -53,14 +56,17 @@ public final class WindowsForeground implements Foreground {
                 var window = User.API.GetForegroundWindow();
                 var pid = new IntByReference();
                 if (window == null || User.API.GetWindowThreadProcessId(window, pid) == 0) return Optional.empty();
-                return ProcessHandle.of(Integer.toUnsignedLong(pid.getValue()))
+                var observed = ProcessHandle.of(Integer.toUnsignedLong(pid.getValue()))
                         .flatMap(p -> p.info().command())
                         .map(path -> Path.of(path).getFileName().toString())
                         .filter(app -> !app.equalsIgnoreCase("LockApp.exe") && !app.equalsIgnoreCase("LogonUI.exe"));
+                reported.set(false);
+                return observed;
             } finally {
                 User.API.CloseDesktop(desktop);
             }
         } catch (RuntimeException | LinkageError unavailable) {
+            if (reported.compareAndSet(false, true)) Diagnostics.warning("activity.sample", "FOREGROUND_UNAVAILABLE");
             return Optional.empty();
         }
     }

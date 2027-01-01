@@ -1,8 +1,11 @@
 use super::runtime::{HostRuntime, LocalApi};
+use crate::companion;
 mod activity;
 mod draft;
 mod focus;
+mod goals;
 mod plan;
+mod preview;
 mod session;
 use session::SessionCookie;
 mod task;
@@ -51,6 +54,7 @@ async fn read_json(mut response: Response, limit: usize) -> Result<Value> {
 pub(crate) async fn login(credentials: Value, runtime: HostRuntime) -> Result<Value> {
     let _login = SIGNING_IN.try_lock().map_err(|_| "CONFLICT")?;
     let previous = SESSION.write().await.take();
+    companion::send("logout");
     // Unprotect the device credential once per login. The workspace cookie can rotate.
     let bearer = tauri::async_runtime::spawn_blocking(move || {
         super::platform::desktop_token(&runtime.directory)
@@ -91,34 +95,57 @@ pub(crate) async fn login(credentials: Value, runtime: HostRuntime) -> Result<Va
     if data["username"] != credentials["username"] || zone.is_empty() {
         return Err("UNAVAILABLE");
     }
-    *SESSION.write().await = Some(Arc::new(Session {
+    let mut active = SESSION.write().await;
+    *active = Some(Arc::new(Session {
         api: runtime.api,
         sampling: false.into(),
         client,
         cookie,
     }));
+    companion::send("login");
     Ok(json!({"username":name,"zone":zone}))
 }
 
 // WebView timers may be suspended in the tray. A session owns its own polling switch.
 pub(crate) async fn sample_if_enabled(chinese: bool) {
-    if SESSION
+    let enabled = SESSION
         .read()
         .await
         .as_ref()
-        .is_some_and(|s| s.sampling.load(std::sync::atomic::Ordering::Acquire))
-    {
-        let _ = tasks(WorkspaceRequest::Activity(
-            json!({"action":if chinese{"tick_zh"}else{"tick"}}),
-        ))
-        .await;
+        .is_some_and(|s| s.sampling.load(std::sync::atomic::Ordering::Acquire));
+    if !enabled {
+        return;
+    }
+    let action = if chinese { "tick_zh" } else { "tick" };
+    if let Err("UNAVAILABLE") = tasks(WorkspaceRequest::Activity(json!({"action":action}))).await {
+        crate::diagnostics::host("activity.sample", "UNAVAILABLE");
     }
 }
 
 pub(crate) async fn tasks(call: WorkspaceRequest) -> Result<Value> {
     let session = SESSION.read().await.clone().ok_or("UNAUTHENTICATED")?;
+    exchange(session, call).await
+}
+
+// Claim and select the original session together. A new login cannot inherit a pending click.
+pub(crate) async fn answer(number: u64, action: &'static str) -> Result<()> {
+    let (session, id) = {
+        let guard = SESSION.read().await;
+        let session = guard.as_ref().ok_or("STALE")?.clone();
+        (session, companion::claim(number, action).ok_or("STALE")?)
+    };
+    exchange(
+        session,
+        WorkspaceRequest::Reminder(json!({"action":action,"id":id})),
+    )
+    .await
+    .map(|_| ())
+}
+
+async fn exchange(session: Arc<Session>, call: WorkspaceRequest) -> Result<Value> {
     // The first list request can invalidate the login cookie. Serialize each
     // exchange, including cookie rotation, without blocking a different login.
+    let generation = companion::generation();
     let mut cookie = session.cookie.lock().await;
     if !SESSION
         .read()
@@ -148,7 +175,10 @@ pub(crate) async fn tasks(call: WorkspaceRequest) -> Result<Value> {
         }
     }
     let activity = matches!(call, WorkspaceRequest::Activity(_));
-    let result = session.send(&mut cookie, call).await;
+    let (result, delivery) = match session.send(&mut cookie, &call).await {
+        Ok((data, hint)) => (Ok(data), hint),
+        Err(code) => (Err(code), None),
+    };
     if activity {
         if let Ok(view) = &result {
             session.sampling.store(
@@ -158,7 +188,40 @@ pub(crate) async fn tasks(call: WorkspaceRequest) -> Result<Value> {
         }
     }
     let mut current = SESSION.write().await;
-    session.finish(&mut current, result)
+    let data = session.finish(&mut current, result)?;
+    match &call {
+        WorkspaceRequest::Reminder(args) => {
+            let action = args["action"].as_str().unwrap_or_default();
+            companion::route(
+                &data,
+                delivery.as_deref(),
+                matches!(action, "tray_en" | "tray_zh"),
+                generation,
+            );
+            if action == "smaller" {
+                companion::send("focus");
+            }
+        }
+        WorkspaceRequest::Transition(_, _) => {
+            companion::send("withdraw");
+            companion::send(if data["state"] == "active" {
+                "focus"
+            } else {
+                "idle"
+            });
+        }
+        WorkspaceRequest::Plan(plan::PlanRequest::Confirm(_)) => {
+            companion::send("withdraw");
+        }
+        WorkspaceRequest::List(None) => {
+            let active = data["items"]
+                .as_array()
+                .is_some_and(|items| items.iter().any(|item| item["state"] == "active"));
+            companion::send(if active { "focus" } else { "idle" });
+        }
+        _ => {}
+    }
+    Ok(data)
 }
 
 impl Session {
@@ -178,25 +241,39 @@ impl Session {
                 .is_ok_and(|data| data["status"] == "restored")
         {
             *current = None;
+            companion::send("logout");
         }
         result
     }
 
-    async fn send(&self, cookie: &mut SessionCookie, call: WorkspaceRequest) -> Result<Value> {
+    async fn send(
+        &self,
+        cookie: &mut SessionCookie,
+        call: &WorkspaceRequest,
+    ) -> Result<(Value, Option<String>)> {
         let response = cookie.send(call.request(&self.client, self.api)).await?;
         status(response.status())?;
         let limit = if matches!(
-            &call,
-            WorkspaceRequest::Focus(_) | WorkspaceRequest::Draft(_)
-        ) || matches!(
             call,
-            WorkspaceRequest::List(_) | WorkspaceRequest::Plan(_) | WorkspaceRequest::Activity(_)
+            WorkspaceRequest::Focus(_)
+                | WorkspaceRequest::Draft(_)
+                | WorkspaceRequest::Preview(_)
+                | WorkspaceRequest::Goal(_)
+                | WorkspaceRequest::List(_)
+                | WorkspaceRequest::Plan(_)
+                | WorkspaceRequest::Activity(_)
         ) {
             128 * 1024
         } else {
             4096
         };
+        let hint = response
+            .headers()
+            .get("x-lifepilot-notice")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
         call.response(read_json(response, limit).await?)
+            .map(|data| (data, hint))
             .ok_or("UNAVAILABLE")
     }
 }

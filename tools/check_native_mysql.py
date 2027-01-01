@@ -45,9 +45,13 @@ class DesktopFixture:
         try:
             client.request(method, path, json.dumps(data) if data else None, headers)
             response = client.getresponse()
+            # Match the native client: a rejected edit can rotate the login cookie too.
+            for line in response.headers.get_all("Set-Cookie", []):
+                pair = line.split(";", 1)[0].strip()
+                if pair.startswith("JSESSIONID="):
+                    self.cookie = pair
             if response.status not in (200, 201):
                 raise RuntimeError(f"{method} {path} failed ({response.status})")
-            self.cookie = response.getheader("Set-Cookie", self.cookie).split(";")[0]
             return json.load(response)
         finally:
             client.close()

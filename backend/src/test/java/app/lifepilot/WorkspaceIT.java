@@ -5,9 +5,13 @@ import static org.assertj.core.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import app.lifepilot.application.plan.PlanUseCase;
+import app.lifepilot.application.goal.*;
+import app.lifepilot.application.plan.*;
+import app.lifepilot.application.plan.AiPlanSession.Command;
+import app.lifepilot.application.plan.AiPlanUseCase.*;
 import app.lifepilot.application.task.TaskUseCase;
 import app.lifepilot.application.workspace.WorkspaceUseCase;
+import app.lifepilot.domain.goal.GoalSpec;
 import app.lifepilot.domain.workspace.VerifiedAccount;
 import app.lifepilot.domain.workspace.Workspace;
 import java.nio.file.Path;
@@ -55,6 +59,47 @@ import org.testcontainers.mysql.MySQLContainer;
 @ActiveProfiles("test")
 @ExtendWith(OutputCaptureExtension.class)
 class WorkspaceIT {
+    @Autowired
+    GoalCommitService goalStore;
+
+    @Test
+    void goalReviewIsReadOnlyAndBindsExistingStepsByDay() {
+        workspaces.open(OWNER, UTC);
+        var actor = new TaskUseCase.Actor(OWNER);
+        var draft = new GoalSpec.Draft(
+                "actions",
+                "Learn",
+                "Try",
+                List.of(new GoalSpec.Step("Check", "A", 20), new GoalSpec.Step("Compare", "B", 25)),
+                List.of(
+                        new GoalSpec.Hours("2026-12-02", "09:00", "09:30"),
+                        new GoalSpec.Hours("2026-12-03", "09:00", "09:30")));
+        var offer = goalStore.review(actor, null, draft);
+        assertThat(offer.slots()).extracting(GoalSpec.Slot::day).containsExactly("2026-12-02", "2026-12-03");
+        assertThat(goalStore.catalog(actor, null)).isEmpty();
+        var saved = goalStore.save(actor, offer);
+        var summary = goalStore.catalog(actor, null).getFirst();
+        assertThat(summary.actions()).isEqualTo(2);
+        assertThat(summary.id()).isEqualTo(saved.goalId());
+        assertThat(summary.stageId()).isEqualTo(saved.stageId());
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM task WHERE goal_id IS NOT NULL AND parent_id IS NULL", Integer.class))
+                .isOne();
+        var day = LocalDate.parse("2026-12-02");
+        goalStore.confirmDay(actor, offer, saved, day);
+        assertThatThrownBy(() -> goalStore.confirmDay(actor, offer, saved, day))
+                .isInstanceOf(PlanUseCase.StalePlan.class);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM plan_item", Integer.class))
+                .isOne();
+        assertThat(draftTasks.list(actor, null).items()).hasSize(3);
+        var stale = goalStore.review(actor, Long.valueOf(saved.goalId()), draft);
+        assertThat(stale.slots()).hasSize(1);
+        assertThat(stale.gap()).isEqualTo(5);
+        draftTasks.transition(actor, Long.parseLong(saved.ids().getLast()), "pending", "active", null);
+        assertThatThrownBy(() -> goalStore.confirmDay(actor, offer, saved, day.plusDays(1)))
+                .isInstanceOf(PlanUseCase.StalePlan.class);
+    }
+
     @Autowired
     TaskUseCase draftTasks;
 
@@ -613,6 +658,44 @@ class WorkspaceIT {
         }
 
         @Test
+        void desktopDeliveryIsOneShotAcrossForegroundAndBackground() throws Exception {
+            var session = new MockHttpSession();
+            session.setAttribute("verifiedAccount", OWNER);
+            for (var action : List.of("tray_en", "poll", "tray_zh")) {
+                var reply = http.perform(post("/api/v1/reminders")
+                                .header("Authorization", "Bearer " + DEVICE)
+                                .session(session)
+                                .contentType("application/json")
+                                .content("{\"action\":\"" + action + "\"}"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.delivery").doesNotExist())
+                        .andExpect(jsonPath("$.card.taskId").value(task))
+                        .andReturn()
+                        .getResponse();
+                assertThat(reply.getHeader("X-LifePilot-Notice")).isEqualTo(action.equals("tray_en") ? "plan" : null);
+            }
+        }
+
+        @Test
+        void foregroundFirstNeverPopsUpAndFollowupHasItsOwnDelivery() {
+            var first = service.handle(actor, "poll", null);
+            assertThat(service.handle(actor, "tray_en", null).delivery()).isNull();
+            service.handle(actor, "later", first.card().id());
+            jdbc.update("UPDATE intervention SET due_at=DATE_SUB(due_at,INTERVAL 10 MINUTE) WHERE status='queued'");
+            var again = service.handle(actor, "tray_zh", null);
+            assertThat(again.delivery()).isEqualTo("later");
+            assertThat(service.handle(actor, "tray_en", null).delivery()).isNull();
+            service.handle(actor, "smaller", again.card().id());
+            assertThatThrownBy(
+                            () -> service.handle(actor, "smaller", again.card().id()))
+                    .isInstanceOf(TaskUseCase.Conflict.class);
+            assertThat(jdbc.queryForObject("SELECT state FROM task", String.class))
+                    .isEqualTo("active");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM outcome", Integer.class))
+                    .isZero();
+        }
+
+        @Test
         void queuedFollowupIsDeliveredOnlyOnceAndCompletingWithdrawsIt() {
             var id = service.handle(actor, "poll", null).card().id();
             service.handle(actor, "later", id);
@@ -641,6 +724,22 @@ class WorkspaceIT {
                     .isZero();
             assertThatThrownBy(() -> service.handle(new TaskUseCase.Actor(OTHER), "poll", null))
                     .isInstanceOf(WorkspaceUseCase.AccessDenied.class);
+        }
+
+        @Test
+        void requestedSnoozeOutlivesShortSlotButNotItsOwnExpiry() {
+            var card = service.handle(actor, "tray_en", null).card();
+            service.handle(actor, "later", card.id());
+            jdbc.update("UPDATE plan_item SET end_at='2026-12-01 13:05:00' WHERE task_id=?", task);
+            jdbc.update("UPDATE intervention SET due_at=DATE_SUB(due_at,INTERVAL 10 MINUTE) WHERE status='queued'");
+            var followup = service.handle(actor, "tray_en", null);
+            assertThat(followup.delivery()).isEqualTo("later");
+            jdbc.update("UPDATE intervention SET shown_at=DATE_SUB(shown_at,INTERVAL 5 MINUTE) WHERE status='shown'");
+            assertThatThrownBy(() ->
+                            service.handle(actor, "smaller", followup.card().id()))
+                    .isInstanceOf(TaskUseCase.Conflict.class);
+            assertThat(jdbc.queryForObject("SELECT state FROM task", String.class))
+                    .isEqualTo("pending");
         }
 
         @Test
@@ -827,7 +926,187 @@ class WorkspaceIT {
     }
 
     @Nested
+    @org.springframework.context.annotation.Import(WorkspaceIT.FixedTime.class)
     class PlanOperations {
+        @Autowired
+        AiPlanUseCase previews;
+
+        final LocalDate selected = LocalDate.parse("2026-12-03");
+        final UUID request = UUID.randomUUID();
+        final List<Hours> hours = List.of(new Hours("09:00", "12:00"));
+
+        private Command manual() {
+            return new Command("manual", request, "Write report\nReview report", selected, 0L, hours, null, null, null);
+        }
+
+        private Command action(String name, PlanReview preview) {
+            return new Command(name, request, null, null, null, null, null, null, UUID.fromString(preview.token()));
+        }
+
+        @Test
+        void actualAiCommandUsesTheReviewedServerSlots() throws Exception {
+            var json = tools.jackson.databind.json.JsonMapper.builder().build();
+            var note = "明天下午五点前完成项目报告，大概需要两个小时。";
+            try (var input = getClass().getResourceAsStream("/plan/interpret.jsonl")) {
+                var line = new String(
+                                java.util.Objects.requireNonNull(input).readAllBytes(),
+                                java.nio.charset.StandardCharsets.UTF_8)
+                        .lines()
+                        .findFirst()
+                        .orElseThrow();
+                var parsed = json.readTree(line);
+                var evidence = json.treeToValue(parsed.get("result"), app.lifepilot.domain.plan.InterpretedNote.class);
+                var interpreter = new InterpretTimeUseCase(
+                        text -> text.equals(note) ? java.util.Optional.of(evidence) : java.util.Optional.empty());
+                var controller = new app.lifepilot.api.plan.AiPlanController(previews, interpreter, tasks);
+                var http = new org.springframework.mock.web.MockHttpServletRequest();
+                http.getSession().setAttribute("verifiedAccount", OWNER);
+                var cmd = json.readValue(
+                        """
+                    {"action":"generate","id":"%s","day":"2026-12-03","revision":0,"hours":[{"start":"09:00","end":"12:00"}],"text":"%s"}
+                    """
+                                .formatted(request, note),
+                        Command.class);
+                var view = controller.preview(http, cmd);
+                for (int i = 0; i < 100 && view.status().equals("pending"); i++) {
+                    Thread.sleep(10);
+                    view = controller.preview(
+                            http, new Command("poll", request, null, null, null, null, null, null, null));
+                }
+                assertThat(view.status()).isEqualTo("ready");
+                assertThat(view.rows().getFirst().end()).isEqualTo("11:00");
+                assertThat(view.rows().getFirst().due()).isEqualTo("2026-12-03T17:00");
+                assertThat(json.valueToTree(view).size()).isEqualTo(9);
+                assertThat(json.valueToTree(view.rows().getFirst()).size()).isEqualTo(15);
+                var confirm = json.readValue(
+                        """
+                    {"action":"confirm","id":"%s","token":"%s"}
+                    """
+                                .formatted(request, view.token()),
+                        Command.class);
+                assertThat(controller.preview(http, confirm).status()).isEqualTo("saved");
+                assertThat(plans.load(owner, selected.toString())
+                                .items()
+                                .getFirst()
+                                .end())
+                        .isEqualTo("11:00");
+            }
+        }
+
+        @Test
+        void replanInvalidatesPriorVersionAndConfirmationIsIdempotent() {
+            var session = new AiPlanSession(previews, null, owner);
+            var first = session.handle(owner, manual());
+            assertThat(first.canSave()).isTrue();
+            assertThat(first.rows().getFirst().start()).isEqualTo("09:00");
+            assertThat(plans.load(owner, selected.toString()).revision()).isZero();
+            var changes = List.of(
+                    new Edit("p1", "Draft", "manual", 60, "09:30", "11:00"),
+                    new Edit("p2", "Review", "auto", 0, "", ""));
+            var revised = session.handle(
+                    owner,
+                    new Command(
+                            "replan",
+                            request,
+                            null,
+                            null,
+                            null,
+                            hours,
+                            "Publish",
+                            changes,
+                            UUID.fromString(first.token())));
+            assertThat(revised.rows().getLast().start()).isEqualTo("10:30");
+            assertThatThrownBy(() -> session.handle(owner, action("confirm", first)))
+                    .isInstanceOf(PlanUseCase.StalePlan.class);
+            assertThat(tasks.list(owner, null).items()).hasSize(1);
+            var confirm = action("confirm", revised);
+            assertThat(session.handle(owner, confirm).status()).isEqualTo("saved");
+            assertThat(session.handle(owner, confirm).status()).isEqualTo("saved");
+            var day = plans.load(owner, selected.toString());
+            assertThat(day.revision()).isOne();
+            assertThat(day.items()).hasSize(2);
+            assertThat(day.items().getFirst().estimated()).isFalse();
+            assertThat(day.items().getLast().estimated()).isTrue();
+            var saved = tasks.list(owner, null).items();
+            assertThat(saved).hasSize(4);
+            assertThat(saved.get(2).title()).isEqualTo("Publish");
+            assertThat(saved.get(0).parentId()).isEqualTo(saved.get(2).id());
+            assertThat(saved.get(1).parentId()).isEqualTo(saved.get(2).id());
+            assertThat(saved.get(1).dueAt()).isEqualTo(Instant.parse("2026-12-03T00:00:00Z"));
+        }
+
+        @Test
+        void cancelledForeignAndStalePreviewsWriteNothing() {
+            var session = new AiPlanSession(previews, null, owner);
+            var first = session.handle(owner, manual());
+            var confirm = action("confirm", first);
+            assertThat(new AiPlanSession(previews, null, owner)
+                            .handle(owner, confirm)
+                            .status())
+                    .isEqualTo("expired");
+            assertThatThrownBy(() -> session.handle(new TaskUseCase.Actor(OTHER), confirm))
+                    .isInstanceOf(WorkspaceUseCase.AccessDenied.class);
+            assertThat(session.handle(owner, action("cancel", first)).status()).isEqualTo("cancelled");
+            assertThat(session.handle(owner, confirm).status()).isEqualTo("expired");
+            var pending = session.handle(owner, manual());
+            var current = plans.confirm(owner, List.of(new PlanUseCase.Day(selected.toString(), 0, List.of(entry))))
+                    .getFirst();
+            assertThatThrownBy(() -> session.handle(owner, action("confirm", pending)))
+                    .isInstanceOf(PlanUseCase.StalePlan.class);
+            assertThat(plans.load(owner, selected.toString())).isEqualTo(current);
+            assertThat(tasks.list(owner, null).items()).hasSize(1);
+        }
+
+        @Test
+        void aLateConflictRollsBackGoalStepsAndRevision() {
+            var base = previews.begin(owner, selected, 0);
+            var saved = new PlanReview(
+                    "ready", UUID.randomUUID().toString(), "Goal", List.of(), 0, 0, false, true, List.of());
+            var key = UUID.randomUUID();
+            var duplicate = new Line(key, "Step", null, null, false);
+            var invalid = new Offer(base, UUID.randomUUID(), List.of(duplicate, duplicate), saved);
+            assertThatThrownBy(() -> previews.confirm(owner, invalid)).isInstanceOf(PlanUseCase.StalePlan.class);
+            assertThat(tasks.list(owner, null).items()).hasSize(1);
+            assertThat(plans.load(owner, selected.toString()).revision()).isZero();
+        }
+
+        @Test
+        void conflictsBlockWritesUntilExcludedAndUntimedPreviewsDoNotReserveSlots() {
+            var session = new AiPlanSession(previews, null, owner);
+            var first = session.handle(owner, manual());
+            var changes = List.of(
+                    new Edit("p1", "Draft", "manual", 60, "09:00", ""),
+                    new Edit("p2", "Review", "manual", 60, "09:15", ""));
+            var invalid = session.handle(
+                    owner,
+                    new Command(
+                            "replan", request, null, null, null, hours, "", changes, UUID.fromString(first.token())));
+            assertThat(invalid.canSave()).isFalse();
+            assertThatThrownBy(() -> session.handle(owner, action("confirm", invalid)))
+                    .isInstanceOf(PlanUseCase.InvalidPlan.class);
+            var list = session.handle(
+                    owner,
+                    new Command(
+                            "replan",
+                            request,
+                            null,
+                            null,
+                            null,
+                            List.of(),
+                            "",
+                            List.of(
+                                    new Edit("p1", "Draft", "auto", 0, "", ""),
+                                    new Edit("p2", "Review", "skip", 0, "", "")),
+                            UUID.fromString(invalid.token())));
+            assertThat(list.canSave()).isTrue();
+            assertThat(list.remaining()).isEqualTo(-1);
+            session.handle(owner, action("confirm", list));
+            var items = plans.load(owner, selected.toString()).items();
+            assertThat(items).hasSize(1);
+            assertThat(items.getFirst().start()).isNull();
+            assertThat(tasks.list(owner, null).items()).hasSize(2);
+        }
+
         @Autowired
         PlanUseCase plans;
 

@@ -7,6 +7,7 @@ import {
   type Setting,
   type Feedback,
 } from "../platform/reminder";
+import { inDesktop, request } from "../platform/ipc";
 import "./reminders.css";
 
 type Props = {
@@ -18,7 +19,7 @@ type Props = {
   dirty: boolean;
 };
 
-/** Poll only the visible workspace. Native tray polling covers suspended WebViews. */
+/** The desktop host owns the periodic clock. Refresh immediately on return or after edits. */
 export function Reminders({
   anchor,
   onSessionExpired,
@@ -34,6 +35,25 @@ export function Reminders({
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(false);
   const serial = useRef(0);
+  async function showCompanion() {
+    setOpen(false);
+    try {
+      await request("show_companion", {});
+      setMessage(
+        l(
+          "拖动小燕可改变位置。双击打开工作台。",
+          "Drag the swallow to move it. Double-click to open LifePilot.",
+        ),
+      );
+    } catch {
+      setMessage(
+        l(
+          "桌宠需要 Windows 本地安装版。",
+          "The companion requires the installed Windows app.",
+        ),
+      );
+    }
+  }
   const card = state?.card;
   const label = l("提醒设置", "Reminder settings");
   useEffect(() => {
@@ -59,12 +79,12 @@ export function Reminders({
       }
     }
     void poll();
-    const timer = window.setInterval(() => void poll(), 30000);
+    window.addEventListener("lp-reminder-poll", poll);
     window.addEventListener("focus", poll);
     document.addEventListener("visibilitychange", poll);
     return () => {
       live = false;
-      window.clearInterval(timer);
+      window.removeEventListener("lp-reminder-poll", poll);
       window.removeEventListener("focus", poll);
       document.removeEventListener("visibilitychange", poll);
     };
@@ -221,6 +241,15 @@ export function Reminders({
         {open && (
           <div className="notice-settings">
             <strong>{label}</strong>
+            {inDesktop() && (
+              <button
+                className="companion-show"
+                type="button"
+                onClick={() => void showCompanion()}
+              >
+                {l("显示桌面伙伴", "Show desktop companion")}
+              </button>
+            )}
             {state && (
               <>
                 <label>

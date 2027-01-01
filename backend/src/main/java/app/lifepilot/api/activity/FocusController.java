@@ -1,7 +1,8 @@
 package app.lifepilot.api.activity;
 
+import app.lifepilot.api.SessionAccess;
 import app.lifepilot.application.activity.FocusUseCase;
-import app.lifepilot.application.task.TaskUseCase;
+import app.lifepilot.diagnostics.Diagnostics;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
@@ -33,8 +34,8 @@ public class FocusController {
 
     @PostMapping("/api/v1/focus")
     public FocusUseCase.View focus(HttpServletRequest http, @Valid @RequestBody Request cmd) {
-        var session = http.getSession(false);
-        var actor = TaskUseCase.Actor.require(session == null ? null : session.getAttribute("verifiedAccount"));
+        Diagnostics.action(cmd.action());
+        var actor = SessionAccess.actor(http);
         return focus.handle(actor, cmd.action(), cmd.id(), cmd.app());
     }
 }

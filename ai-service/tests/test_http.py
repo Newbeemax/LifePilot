@@ -67,6 +67,6 @@ def test_errors_do_not_echo_private_values(caplog: pytest.LogCaptureFixture) -> 
             assert response.status_code == status
             assert response.json() == {"code": code}
             assert code == AI["httpErrors"][str(status)]
-    assert "AI_INTERNAL_ERROR" in caplog.text
+    assert "operation=probe status=500 code=AI_INTERNAL_ERROR" in caplog.text
     assert marker not in caplog.text
     assert len(app.routes) == 1

@@ -1,10 +1,10 @@
 # LifePilot  /  跨服务通信与接口契约  v0.1
 
-## 0.1.8　已交付功能
+## 0.1.9　已交付功能
 
 ### 已启用的通道
 
-主窗口使用 13 个 IPC 命令。draft 固定调用安装版 POST /api/v1/drafts。请求须通过设备和会话校验。开发端口 18080，安装版端口 18081。TaskResponse.parentId 必须返回，取值为十进制字符串或 null。普通创建与编辑不接受该字段。
+主窗口使用 14 个 IPC 命令。draft 固定调用安装版 POST /api/v1/drafts。请求须通过设备和会话校验。开发端口 18080，安装版端口 18081。TaskResponse.parentId 必须返回，取值为十进制字符串或 null。普通创建与编辑不接受该字段。
 
 ### 安装版专用接口
 
@@ -12,7 +12,7 @@ POST /api/v1/activity 管理记录、排除和日汇总。POST /api/v1/focus 接
 
 ### 写入边界
 
-generate 和 poll 以同一会话及请求编号读取预览。confirm 独立提交核对后的条目。Java 以独立令牌调用 POST /internal/v1/drafts，模型无权提交任务或成果。
+plan_preview 调用 POST /api/v1/plan-previews。generate 或 manual 发起预览，poll 读取结果。replan 使旧令牌失效，cancel 丢弃草稿。confirm 仅接受当前会话的编号与令牌。Java 调用 /internal/v1/interpret 解析原文，模型无写入权限。
 
 以下章节及配图保留 v0.1 设计基线。运行状态以本页和当前接口契约为准。
 

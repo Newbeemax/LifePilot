@@ -1,5 +1,6 @@
 package app.lifepilot.api.task;
 
+import app.lifepilot.api.SessionAccess;
 import app.lifepilot.application.task.TaskUseCase;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -83,7 +84,7 @@ public class TaskController {
     @GetMapping
     public TaskPageResponse list(
             HttpServletRequest http, @RequestParam(required = false) @Pattern(regexp = ID) String before) {
-        var page = tasks.list(actor(http), before == null ? null : id(before));
+        var page = tasks.list(SessionAccess.actor(http), before == null ? null : id(before));
         return new TaskPageResponse(
                 page.items().stream().map(TaskResponse::from).toList(), page.nextCursor(), page.nextCursor() != null);
     }
@@ -93,7 +94,11 @@ public class TaskController {
     @ApiResponse(responseCode = "200", description = "Existing task for the same request", useReturnTypeSchema = true)
     public ResponseEntity<TaskResponse> create(HttpServletRequest http, @Valid @RequestBody CreateTaskRequest body) {
         var result = tasks.create(
-                actor(http), UUID.fromString(body.requestKey()), body.title(), body.priority(), deadline(body.dueAt()));
+                SessionAccess.actor(http),
+                UUID.fromString(body.requestKey()),
+                body.title(),
+                body.priority(),
+                deadline(body.dueAt()));
         var response = TaskResponse.from(result.task());
         return result.created()
                 ? ResponseEntity.created(URI.create("/api/v1/tasks/" + response.id()))
@@ -107,7 +112,12 @@ public class TaskController {
             @PathVariable @Pattern(regexp = ID) String id,
             @Valid @RequestBody EditTaskRequest body) {
         return TaskResponse.from(tasks.edit(
-                actor(http), id(id), body.expectedState(), body.title(), body.priority(), deadline(body.dueAt())));
+                SessionAccess.actor(http),
+                id(id),
+                body.expectedState(),
+                body.title(),
+                body.priority(),
+                deadline(body.dueAt())));
     }
 
     @PatchMapping("/{id}/state")
@@ -116,12 +126,7 @@ public class TaskController {
             @PathVariable @Pattern(regexp = ID) String id,
             @Valid @RequestBody ChangeTaskStateRequest body) {
         return TaskResponse.from(
-                tasks.transition(actor(http), id(id), body.expectedState(), body.state(), body.note()));
-    }
-
-    private static TaskUseCase.Actor actor(HttpServletRequest http) {
-        var session = http.getSession(false);
-        return TaskUseCase.Actor.require(session == null ? null : session.getAttribute("verifiedAccount"));
+                tasks.transition(SessionAccess.actor(http), id(id), body.expectedState(), body.state(), body.note()));
     }
 
     private static long id(String raw) {

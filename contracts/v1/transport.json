@@ -2,7 +2,7 @@
   "version": 1,
   "ipc": {
     "window": "main",
-    "commands": ["login", "list_tasks", "create_task", "update_task", "transition_task", "load_plan", "confirm_plan", "language", "transfer", "reminder", "activity", "focus", "draft"],
+    "commands": ["login", "list_tasks", "create_task", "update_task", "transition_task", "load_plan", "confirm_plan", "language", "transfer", "reminder", "activity", "focus", "draft", "plan_preview", "goal_preview", "show_companion"],
     "rejection": "HOST_COMMAND_UNAVAILABLE"
   },
   "java": {

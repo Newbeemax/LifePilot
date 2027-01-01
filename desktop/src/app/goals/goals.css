@@ -1,0 +1,208 @@
+.lp-heading:has(.gg-launch) {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lp-work .gg-launch {
+  margin-left: 0;
+  background: #e7f7f1;
+  color: #0f6051;
+  font-weight: 600;
+  border-color: #b4dbce;
+}
+.gg {
+  width: min(744px, 95vw);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.gg fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.gg h2,
+.gg h3,
+.gg p {
+  margin: 0;
+}
+.gg h3 {
+  font-size: 17px;
+  font-weight: 650;
+}
+.gg small,
+.gg time {
+  font-weight: 650;
+  color: #0b7161;
+  letter-spacing: 0.04em;
+}
+.gg p {
+  margin: 9px 0 14px;
+  color: #48655f;
+}
+.gg label {
+  display: block;
+  color: #284c45;
+  font-weight: 600;
+  margin: 0 0 10px;
+}
+.gg label input,
+.gg textarea {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.gg input[type="checkbox"] {
+  display: inline;
+  width: 16px;
+  height: 16px;
+  margin: 0 8px 0 0;
+  vertical-align: middle;
+  accent-color: #096758;
+}
+.gg .gg-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: 12px 0 4px;
+}
+.gg-bar label {
+  margin: 0;
+}
+.gg-progress {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 20px;
+}
+.gg-progress i {
+  height: 3px;
+  flex: 1;
+  background: #e8efed;
+  border-radius: 5px;
+}
+.gg-progress .on {
+  background: #19866d;
+}
+.gg button {
+  border: 1px solid #cde1d9;
+  padding: 7px 12px;
+  border-radius: 9px;
+  font-weight: 550;
+}
+.gg button.gg-main {
+  background: #106754;
+  color: white;
+  border-color: #106754;
+}
+.gg button.gg-main:hover {
+  background: #074c40;
+}
+.gg button:disabled,
+.gg input:disabled {
+  opacity: 0.55;
+}
+.gg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr));
+  gap: 12px;
+}
+.gg section,
+.gg-hours,
+.gg-route {
+  padding: 14px 16px;
+  border: 1px solid #d0e3dc;
+  background: #f6fbf9;
+  border-radius: 14px;
+  margin: 10px 0;
+}
+.gg-grid section {
+  display: flex;
+  flex-direction: column;
+}
+.gg-grid section button {
+  margin-top: auto;
+}
+.gg-grid h3 {
+  margin: 6px 0;
+}
+.gg-step .gg-bar {
+  margin-top: 0;
+  margin-bottom: 6px;
+}
+.gg-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px;
+  gap: 10px;
+  margin-top: 10px;
+}
+.gg ol {
+  padding-left: 22px;
+  list-style: decimal;
+}
+.gg li {
+  margin-bottom: 8px;
+}
+.gg summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+.gg-day,
+.gg-catalog button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-top: 1px solid #d7e7e1;
+  padding: 10px 0;
+}
+.gg-day .gg-bar,
+.gg-day label,
+.gg-week .gg-bar {
+  margin: 0;
+}
+.gg-day .gg-bar input {
+  width: auto;
+  padding: 6px 3px;
+}
+.gg-catalog {
+  margin-top: 22px;
+}
+.gg-catalog button {
+  width: 100%;
+  margin-top: 7px;
+  padding: 10px;
+  background: #f8fbfa;
+  text-align: left;
+}
+.gg-catalog span {
+  font-size: 13px;
+  color: #47665f;
+}
+.gg p.gg-warn {
+  background: #fff4e1;
+  color: #7e5010;
+  border-radius: 9px;
+  padding: 10px;
+}
+@media (max-width: 560px) {
+  .gg {
+    padding: 15px;
+  }
+  .gg .gg-bar {
+    gap: 5px;
+  }
+  .gg .gg-bar button {
+    font-size: 13px;
+    padding: 7px;
+  }
+  .gg section,
+  .gg-hours {
+    padding: 10px;
+  }
+  .lp-heading:has(.gg-launch) > span {
+    display: none;
+  }
+}
